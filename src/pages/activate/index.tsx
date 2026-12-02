@@ -41,6 +41,7 @@ interface ImeiPreview {
   can_renew?: boolean;
   can_claim?: boolean;
   pending_transfer_request_id?: string | null;
+  is_legacy?: boolean;
 }
 
 // Tooltip status — friendly Vietnamese cho từng trạng thái IMEI khi proxy view.
@@ -152,8 +153,13 @@ export default function ActivatePage() {
             active_package_name: result.active_package_name ?? null,
             product_name: result.product_name ?? null,
             can_claim: result.can_claim === true,
+            can_transfer: result.can_transfer === true,
+            can_renew: false,
+            pending_transfer_request_id: result.pending_transfer_request_id ?? null,
+            is_legacy: true,
           });
-          setStep("legacy_link");
+          setTransferConfirmed(false);
+          setStep(result.pending_transfer_request_id ? "transfer_pending" : "legacy_link");
           return;
         }
 
@@ -301,7 +307,7 @@ export default function ActivatePage() {
           <button
             onClick={() => {
               if (step === "transfer_confirm") {
-                setStep("transfer_choice");
+                setStep(imei?.is_legacy ? "legacy_link" : "transfer_choice");
               } else {
                 navigate("/", { replace: true });
               }
@@ -426,7 +432,9 @@ export default function ActivatePage() {
               <p className="text-[15px] leading-[1.5] text-muted mt-xs">
                 {imei.can_claim
                   ? "Xác nhận để liên kết SIM này với tài khoản Zalo của bạn."
-                  : "Hãy đăng nhập bằng tài khoản Zalo dùng số điện thoại đã đăng ký cho SIM này."}
+                  : imei.can_transfer
+                    ? "Hãy đăng nhập bằng SĐT đã đăng ký cho SIM này, hoặc gửi yêu cầu đổi chủ nếu bạn mua lại / dùng số Zalo khác."
+                    : "Hãy đăng nhập bằng tài khoản Zalo dùng số điện thoại đã đăng ký cho SIM này."}
               </p>
             </div>
             <div className="rounded-md border border-hairline p-base text-left space-y-sm">
@@ -652,7 +660,18 @@ export default function ActivatePage() {
           <Button fullWidth onClick={handleLegacyClaim} disabled={claiming}>
             {claiming ? "Đang liên kết..." : "Nhận SIM"}
           </Button>
-        ) : <Button fullWidth variant="ghost" onClick={openSupportChat}>Liên hệ hỗ trợ</Button>)}
+        ) : (
+          <div className="space-y-sm">
+            {imei?.can_transfer && (
+              <Button fullWidth onClick={handleChooseTransfer}>
+                Đổi chủ sở hữu SIM
+              </Button>
+            )}
+            <Button fullWidth variant="ghost" onClick={openSupportChat}>
+              Liên hệ hỗ trợ
+            </Button>
+          </div>
+        ))}
 
         {step === "transfer_choice" && imei && (
           <div className="space-y-sm">
