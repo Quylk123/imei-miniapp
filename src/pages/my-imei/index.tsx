@@ -9,6 +9,8 @@ import ImeiCard from "@/components/imei/imei-card";
 import PageHero from "@/components/layout/page-hero";
 import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
+import { fetchMyTransferRequests, type MyTransferRequest } from "@/data/supabase";
+import { displayImei, formatRelative } from "@/lib/format";
 import { authInitializedAtom, authLoadingAtom, authBootstrapErrorAtom, customerDataLoadingAtom, myImeisErrorAtom, customerAtom, myImeisAtom, refreshCustomerDataAtom } from "@/state/atoms";
 import type { IMEI, IMEIStatus } from "@/types";
 
@@ -50,15 +52,41 @@ export default function MyImeiPage() {
   const dataError = useAtomValue(myImeisErrorAtom);
 
   const [search, setSearch] = useState("");
+  const [transferRequests, setTransferRequests] = useState<MyTransferRequest[]>([]);
   const visibleImeis = useMemo(() => imeis.filter((imei) => imei.status !== "recalled"), [imeis]);
   const query = search.replace(/\s+/g, "").toUpperCase();
   const sortedImeis = useMemo(() => visibleImeis
     .filter((imei) => imei.imei_number.toUpperCase().includes(query))
     .sort(compareImeis), [visibleImeis, query]);
 
+  const visibleTransferRequests = useMemo(() => {
+    const fourteenDaysMs = 14 * 86400000;
+    const now = Date.now();
+    return transferRequests.filter((req) => {
+      if (req.status === "pending") return true;
+      if (req.status === "rejected") {
+        const refTime = req.reviewed_at ?? req.created_at;
+        return now - new Date(refTime).getTime() <= fourteenDaysMs;
+      }
+      return false;
+    });
+  }, [transferRequests]);
+
   // Refresh mỗi khi user navigate vào trang này
   useEffect(() => {
-    if (authInitialized && !authLoading && customer) void refresh();
+    if (!authInitialized || authLoading || !customer) return;
+    void refresh();
+    let cancelled = false;
+    fetchMyTransferRequests()
+      .then((rows) => {
+        if (!cancelled) setTransferRequests(rows);
+      })
+      .catch(() => {
+        // Non-blocking secondary info
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [authInitialized, authLoading, customer, refresh]);
 
   if (!authInitialized) {
@@ -144,6 +172,43 @@ export default function MyImeiPage() {
           </div>
         )}
       </div>
+
+      {visibleTransferRequests.length > 0 && (
+        <section className="mt-lg space-y-sm">
+          <h2 className="text-[14px] font-semibold text-ink">Yêu cầu đổi chủ</h2>
+          <div className="space-y-xs">
+            {visibleTransferRequests.map((req) => (
+              <div
+                key={req.id}
+                className="rounded-md border border-hairline bg-canvas p-base space-y-xxs"
+              >
+                <div className="flex items-center justify-between gap-sm">
+                  <span className="font-mono text-[14px] font-semibold text-ink">
+                    {displayImei(req.imei_number)}
+                  </span>
+                  <span
+                    className={`px-sm py-xxs rounded-full text-[11px] font-semibold ${
+                      req.status === "pending"
+                        ? "bg-[rgba(245,166,35,0.12)] text-[#7a4f00]"
+                        : "bg-danger/10 text-danger"
+                    }`}
+                  >
+                    {req.status === "pending" ? "Chờ duyệt" : "Bị từ chối"}
+                  </span>
+                </div>
+                <div className="text-[12px] text-muted">
+                  Gửi {formatRelative(req.created_at)}
+                </div>
+                {req.status === "rejected" && req.review_note && (
+                  <p className="text-[13px] text-danger pt-xxs">
+                    Lý do: {req.review_note}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </Page>
   );
 }

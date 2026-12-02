@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { useNavigate } from "zmp-ui";
 
 import Button from "@/components/ui/button";
-import { acceptIMEITransfer, linkLegacyIMEI, lookupIMEI } from "@/data/supabase";
+import { linkLegacyIMEI, lookupIMEI, requestIMEITransfer } from "@/data/supabase";
 import { daysUntil, displayImei, formatExpiry } from "@/lib/format";
 import { openSupportChat } from "@/lib/support";
 import {
@@ -19,7 +19,8 @@ type ActivateStep =
   | "imei_info"          // status='sold', chưa có chủ → render nút "Tiếp tục"
   | "legacy_link"
   | "transfer_choice"    // có chủ khác → user chọn "thanh toán giúp" hoặc "đổi chủ"
-  | "transfer_confirm"   // user đã chọn đổi chủ → render checkbox xác nhận
+  | "transfer_confirm"   // user đã chọn đổi chủ → nhập ghi chú tùy chọn & checkbox xác nhận
+  | "transfer_pending"   // đã gửi yêu cầu đổi chủ, đang chờ Admin duyệt
   | "error";
 
 interface ErrorInfo {
@@ -39,9 +40,8 @@ interface ImeiPreview {
   can_transfer?: boolean;
   can_renew?: boolean;
   can_claim?: boolean;
+  pending_transfer_request_id?: string | null;
 }
-
-const TRANSFER_TOKEN_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 // Tooltip status — friendly Vietnamese cho từng trạng thái IMEI khi proxy view.
 function statusLabel(status?: string): { label: string; tone: "ok" | "warn" | "muted" } {
@@ -71,7 +71,7 @@ export default function ActivatePage() {
   const [error, setError] = useState<ErrorInfo | null>(null);
   const [transferConfirmed, setTransferConfirmed] = useState(false);
   const [transferring, setTransferring] = useState(false);
-  const [transferToken, setTransferToken] = useState("");
+  const [transferNote, setTransferNote] = useState("");
   const [transferError, setTransferError] = useState("");
   const [claiming, setClaiming] = useState(false);
 
@@ -175,9 +175,10 @@ export default function ActivatePage() {
             product_name: result.product_name ?? null,
             can_transfer: !!result.can_transfer,
             can_renew: !!result.can_renew,
+            pending_transfer_request_id: result.pending_transfer_request_id ?? null,
           });
           setTransferConfirmed(false);
-          setStep("transfer_choice");
+          setStep(result.pending_transfer_request_id ? "transfer_pending" : "transfer_choice");
           return;
         }
 
@@ -224,24 +225,26 @@ export default function ActivatePage() {
   // User chọn "Đổi chủ" — chuyển sang sub-step xác nhận
   const handleChooseTransfer = () => {
     setTransferConfirmed(false);
-    setTransferToken("");
+    setTransferNote("");
     setTransferError("");
     setStep("transfer_confirm");
   };
 
-  // Step 2 alt: confirm chuyển quyền — IMEI đã thuộc tài khoản khác,
-  // user xác nhận đây là thiết bị của mình → call EF transfer-imei.
+  // Step 2 alt: gửi yêu cầu đổi chủ lên Admin duyệt.
   const handleTransfer = async () => {
-    const token = transferToken.trim();
-    if (!imei || transferring || !transferConfirmed || !customer || !TRANSFER_TOKEN_PATTERN.test(token)) return;
+    if (!imei || transferring || !transferConfirmed || !customer) return;
     setTransferring(true);
     setTransferError("");
     try {
-      const imeiId = await acceptIMEITransfer(imei.imei_number, token);
-      await refreshCustomerData();
-      navigate(`/my-imei/${imeiId}`, { replace: true });
+      const res = await requestIMEITransfer(imei.imei_number, transferNote);
+      setImei((prev) =>
+        prev ? { ...prev, pending_transfer_request_id: res.request_id } : prev,
+      );
+      setStep("transfer_pending");
     } catch (err) {
-      setTransferError(err instanceof Error ? err.message : "Không thể chuyển chủ. Vui lòng thử lại.");
+      setTransferError(
+        err instanceof Error ? err.message : "Không thể gửi yêu cầu đổi chủ. Vui lòng thử lại.",
+      );
     } finally {
       setTransferring(false);
     }
@@ -273,8 +276,10 @@ export default function ActivatePage() {
       : step === "transfer_choice"
       ? "SIM đã được kích hoạt"
       : step === "transfer_confirm"
-        ? "Xác nhận chuyển chủ"
-        : "Kích hoạt SIM";
+        ? "Yêu cầu chuyển chủ"
+        : step === "transfer_pending"
+          ? "Chờ duyệt chuyển chủ"
+          : "Kích hoạt SIM";
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col">
@@ -508,10 +513,10 @@ export default function ActivatePage() {
 
             <div>
               <h1 className="text-[24px] leading-[1.18] font-bold text-ink">
-                Chuyển chủ SIM
+                Yêu cầu chuyển chủ SIM
               </h1>
               <p className="text-[16px] leading-[1.5] text-muted mt-xs">
-                Nhờ chủ hiện tại mở chi tiết SIM và chọn “Tạo mã chuyển chủ”, sau đó nhập mã vào đây.
+                Gửi yêu cầu để nhân viên kiểm tra đơn mua SIM và gọi điện xác nhận trước khi chuyển quyền quản lý SIM sang tài khoản của bạn.
               </p>
             </div>
 
@@ -528,23 +533,25 @@ export default function ActivatePage() {
             {/* Cảnh báo hệ quả */}
             <div className="rounded-md bg-warning/10 border border-warning/30 p-base text-left">
               <p className="text-[13px] leading-[1.43] text-ink">
-                Sau khi chuyển chủ, chủ cũ sẽ mất quyền quản lý SIM này. Hạn
+                Sau khi nhân viên duyệt, chủ cũ sẽ mất quyền quản lý SIM này. Hạn
                 sử dụng và gói cước hiện tại được giữ nguyên cho bạn.
               </p>
             </div>
 
             <label className="block text-left space-y-xs">
-              <span className="text-[13px] font-semibold text-ink">Mã chuyển chủ</span>
-              <input
-                value={transferToken}
+              <span className="text-[13px] font-semibold text-ink">
+                Ghi chú / Mã đơn mua SIM (không bắt buộc)
+              </span>
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={transferNote}
                 onChange={(event) => {
-                  setTransferToken(event.target.value);
+                  setTransferNote(event.target.value);
                   setTransferError("");
                 }}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                className="w-full rounded-md border border-hairline bg-canvas px-sm py-md font-mono text-[16px] text-ink"
+                placeholder="Nhập mã đơn hàng hoặc thông tin hỗ trợ xác minh..."
+                className="w-full rounded-md border border-hairline bg-canvas px-sm py-sm text-[14px] leading-[1.43] text-ink"
               />
             </label>
             {transferError && <p role="alert" className="text-left text-[13px] text-danger">{transferError}</p>}
@@ -564,10 +571,43 @@ export default function ActivatePage() {
                 )}
               </span>
               <span className="text-[14px] leading-[1.43] text-ink">
-                Tôi xác nhận đây là thiết bị của tôi và đồng ý nhận quyền quản
+                Tôi xác nhận đây là thiết bị của tôi và đồng ý gửi yêu cầu nhận quyền quản
                 lý SIM này.
               </span>
             </button>
+          </div>
+        )}
+
+        {/* Transfer pending — đã gửi yêu cầu, chờ nhân viên đối chiếu & duyệt */}
+        {step === "transfer_pending" && imei && (
+          <div className="w-full max-w-[360px] space-y-lg py-lg">
+            <div className="w-20 h-20 rounded-full bg-brand/10 flex items-center justify-center mx-auto">
+              <Clock size={40} variant="Bold" className="text-brand" />
+            </div>
+
+            <div>
+              <h1 className="text-[24px] leading-[1.18] font-bold text-ink">
+                Đã gửi yêu cầu đổi chủ
+              </h1>
+              <p className="text-[16px] leading-[1.5] text-muted mt-xs">
+                Nhân viên sẽ đối chiếu đơn bán SIM và gọi điện xác nhận. Sau khi duyệt, SIM sẽ tự động xuất hiện trong mục SIM của tôi.
+              </p>
+            </div>
+
+            <div className="rounded-md border border-hairline p-base text-left space-y-xs">
+              <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
+                Mã IMEI
+              </div>
+              <div className="text-[18px] leading-[1.2] font-semibold text-ink break-all">
+                {displayImei(imei.imei_number)}
+              </div>
+              {imei.product_name && (
+                <p className="text-[13px] text-muted">{imei.product_name}</p>
+              )}
+              {imei.active_package_name && (
+                <p className="text-[13px] text-muted">Gói: {imei.active_package_name}</p>
+              )}
+            </div>
           </div>
         )}
 
@@ -633,17 +673,33 @@ export default function ActivatePage() {
           <Button
             fullWidth
             onClick={handleTransfer}
-            disabled={!transferConfirmed || transferring || !TRANSFER_TOKEN_PATTERN.test(transferToken.trim())}
+            disabled={!transferConfirmed || transferring}
           >
             {transferring ? (
               <span className="flex items-center gap-sm justify-center">
                 <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Đang chuyển chủ...
+                Đang gửi yêu cầu...
               </span>
             ) : (
-              "Xác nhận chuyển chủ"
+              "Gửi yêu cầu đổi chủ"
             )}
           </Button>
+        )}
+
+        {step === "transfer_pending" && imei && (
+          <div className="space-y-sm">
+            <Button
+              fullWidth
+              onClick={() => navigate("/my-imei", { replace: true })}
+            >
+              Về SIM của tôi
+            </Button>
+            {imei.can_renew && (
+              <Button fullWidth variant="ghost" onClick={handleRenewForOwner}>
+                Thanh toán giúp · giữ chủ hiện tại
+              </Button>
+            )}
+          </div>
         )}
 
         {step === "error" && error?.canRetry && (

@@ -424,6 +424,7 @@ export type ImeiLookupResult =
       can_transfer?: boolean;
       can_renew?: boolean;
       can_claim?: boolean;
+      pending_transfer_request_id?: string | null;
       reason?: string;
       // Chỉ có khi ownership='other' — context để user B quyết định
       // gia hạn (giữ chủ) hay đổi chủ.
@@ -469,21 +470,36 @@ export async function linkLegacyIMEI(imeiNumber: string): Promise<string> {
   return data.imei_id;
 }
 
-export async function createIMEITransferToken(imeiId: string): Promise<string> {
-  const { data, error } = await supabase.rpc("create_imei_transfer_token", { p_imei_id: imeiId });
-  if (error) throw new Error(error.message);
-  if (typeof data !== "string") throw new Error("Không lấy được mã chuyển chủ.");
-  return data;
+export interface MyTransferRequest {
+  id: string;
+  imei_id: string;
+  imei_number: string;
+  status: "pending" | "approved" | "rejected";
+  request_note: string | null;
+  review_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
 }
 
-export async function acceptIMEITransfer(imeiNumber: string, token: string): Promise<string> {
-  const { data, error } = await supabase.rpc("accept_imei_transfer", {
+export async function requestIMEITransfer(
+  imeiNumber: string,
+  note?: string,
+): Promise<{ request_id: string; imei_id: string; status: string }> {
+  const { data, error } = await supabase.rpc("request_imei_transfer", {
     p_imei_number: imeiNumber,
-    p_token: token,
+    p_note: note?.trim() || null,
   });
   if (error) throw new Error(error.message);
-  if (typeof data?.imei_id !== "string") throw new Error("Không xác nhận được kết quả chuyển chủ.");
-  return data.imei_id;
+  if (!data || typeof data.request_id !== "string") {
+    throw new Error("Không gửi được yêu cầu đổi chủ.");
+  }
+  return data as { request_id: string; imei_id: string; status: string };
+}
+
+export async function fetchMyTransferRequests(): Promise<MyTransferRequest[]> {
+  const { data, error } = await supabase.rpc("get_my_transfer_requests");
+  if (error) throw new Error(error.message);
+  return Array.isArray(data) ? (data as MyTransferRequest[]) : [];
 }
 
 // ── Set renewal_intent on an order (call Edge Function) ───────────────────
