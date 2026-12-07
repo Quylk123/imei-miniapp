@@ -350,9 +350,6 @@ export const shippingDraftAtom = atom<ShippingAddress>({
   full_address: "",
 });
 
-// Gói cước đang chọn cho IMEI flow
-export const selectedPackageAtom = atom<{ imeiId: string; packageId: string } | null>(null);
-
 // Popup thông báo thanh toán thành công (hiển thị global sau khi chuyển về trang chủ)
 export interface PaymentSuccessNotice {
   orderId?: number | string | null;

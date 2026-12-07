@@ -188,10 +188,10 @@ export async function fetchCustomerByZaloId(zaloId: string): Promise<Customer | 
 
 // ── IMEIs (for a customer) ──────────────────────────────────────────────────
 export async function fetchMyIMEIs(customerId: string): Promise<IMEI[]> {
-  // 1. Fetch IMEIs belonging to customer (with joined product)
+  // 1. Fetch IMEIs with their product and current package, including retired packages.
   const { data: imeis, error } = await supabase
     .from("imeis")
-    .select("*, products(id, name, image_url, image_urls)")
+    .select("*, products(id, name, image_url, image_urls), active_package:packages!imeis_active_package_id_fkey(name)")
     .eq("customer_id", customerId)
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -246,6 +246,7 @@ export async function fetchMyIMEIs(customerId: string): Promise<IMEI[]> {
       status: i.status as IMEI["status"],
       package_ids: pkgMap.get(i.id) ?? [],
       active_package_id: i.active_package_id ?? undefined,
+      active_package_name: i.active_package?.name ?? undefined,
       activation_date: i.activation_date ?? undefined,
       expiry_date: i.expiry_date ?? undefined,
       linked_at: i.linked_at ?? undefined,

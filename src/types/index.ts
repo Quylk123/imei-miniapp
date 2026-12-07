@@ -23,6 +23,7 @@ export interface IMEI {
   status: IMEIStatus;
   package_ids: string[];
   active_package_id?: string;
+  active_package_name?: string;
   activation_date?: string;
   expiry_date?: string;
   linked_at?: string;

@@ -8,6 +8,7 @@ import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
 import { updateCustomerNote } from "@/data/supabase";
 import { daysUntil, displayImei, formatExpiry } from "@/lib/format";
+import { resolveTargetPackage } from "@/lib/imei-package";
 import { generateSimQrDataUrl } from "@/lib/qr";
 import { openSupportChat } from "@/lib/support";
 import { customerAtom, myImeisAtom, packagesAtom, refreshCustomerDataAtom } from "@/state/atoms";
@@ -234,10 +235,10 @@ export default function ImeiDetailPage() {
   const { imeiId } = useParams<{ imeiId: string }>();
   const navigate = useNavigate();
   const imeis = useAtomValue(myImeisAtom);
+  const allPackages = useAtomValue(packagesAtom);
   const setImeis = useSetAtom(myImeisAtom);
   const refreshCustomerData = useSetAtom(refreshCustomerDataAtom);
   const customer = useAtomValue(customerAtom);
-  const packages = useAtomValue(packagesAtom);
   const imei = imeis.find((i) => i.id === imeiId && i.status !== "recalled");
 
   // Customer note editing state
@@ -257,17 +258,22 @@ export default function ImeiDetailPage() {
     );
   }
 
-  const activePkg = packages.find((p) => p.id === imei.active_package_id);
   const remaining = daysUntil(imei.expiry_date);
   const timeline = getTimeline(imei);
+  const targetPackage = resolveTargetPackage(imei, allPackages, { isProxy: false });
 
-  // Sticky CTA chỉ ở trạng thái cần action: pending_activation và locked.
+  // Sticky CTA chỉ ở trạng thái cần action và còn gói khả dụng.
   // recalled là terminal state — không thể gia hạn/kích hoạt nữa, ẩn CTA.
   const needsAction = imei.status === "pending_activation" || imei.status === "locked";
+  const canCheckout = needsAction && Boolean(targetPackage);
   const ctaLabel =
-    imei.status === "pending_activation" ? "Chọn gói kích hoạt" : "Gia hạn gói cước";
+    imei.status === "pending_activation"
+      ? targetPackage?.mode === "free"
+        ? "Kích hoạt gói miễn phí"
+        : "Thanh toán kích hoạt"
+      : "Gia hạn gói cước";
 
-  const goPackages = () => navigate(`/my-imei/${imei.id}/packages`);
+  const goCheckout = () => navigate(`/my-imei/${imei.id}/checkout`);
 
   const startEditNote = () => {
     setTempNote(imei.customer_note ?? "");
@@ -300,7 +306,7 @@ export default function ImeiDetailPage() {
 
   return (
     <Page>
-      <div className={needsAction ? "pb-[calc(96px+env(safe-area-inset-bottom))]" : ""}>
+      <div className={canCheckout ? "pb-[calc(96px+env(safe-area-inset-bottom))]" : ""}>
         {/* IMEI header */}
         <section className="rounded-md border border-hairline p-base">
           <StatusBadge status={imei.status} />
@@ -404,13 +410,13 @@ export default function ImeiDetailPage() {
 
         {/* Gói đang dùng — chỉ activated. Hiển thị bên dưới cảnh báo (nếu có)
             để user thấy context "đang dùng gì" sau khi đọc cảnh báo "sắp hết". */}
-        {imei.status === "activated" && activePkg && (
+        {imei.status === "activated" && imei.active_package_name && (
           <section className="mt-base rounded-md bg-surface-soft p-base">
             <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
               Gói đang sử dụng
             </div>
             <div className="text-[20px] leading-[1.2] font-semibold text-ink mt-xxs tracking-[-0.18px]">
-              {activePkg.name}
+              {imei.active_package_name}
             </div>
             <div className="mt-sm flex items-center justify-between">
               <span className="text-[14px] leading-[1.43] text-muted">Còn lại</span>
@@ -424,9 +430,9 @@ export default function ImeiDetailPage() {
                 {formatExpiry(imei.expiry_date)}
               </span>
             </div>
-            {remaining <= 90 && (
+            {remaining <= 90 && targetPackage && (
               <div className="mt-md">
-                <Button fullWidth onClick={goPackages}>
+                <Button fullWidth onClick={goCheckout}>
                   Gia hạn sớm
                 </Button>
               </div>
@@ -436,6 +442,12 @@ export default function ImeiDetailPage() {
 
         {imei.linked_at && ["pending_activation", "activated", "locked"].includes(imei.status) && (
           <SimQrCard key={imei.id} imeiNumber={imei.imei_number} />
+        )}
+
+        {needsAction && !targetPackage && (
+          <div className="mt-base rounded-md border border-hairline bg-surface-soft p-base text-[13px] leading-[1.43] text-muted">
+            SIM chưa có gói cước khả dụng để tự kích hoạt hoặc gia hạn. Vui lòng liên hệ hỗ trợ bên dưới.
+          </div>
         )}
 
         {/* Support */}
@@ -463,10 +475,10 @@ export default function ImeiDetailPage() {
         )}
       </div>
 
-      {/* Sticky CTA — chỉ khi cần action */}
-      {needsAction && (
+      {/* Sticky CTA — chỉ khi cần action và còn gói khả dụng */}
+      {canCheckout && (
         <div className="fixed bottom-0 inset-x-0 bg-canvas border-t border-hairline px-base pt-md pb-[calc(12px+env(safe-area-inset-bottom))] z-30">
-          <Button fullWidth onClick={goPackages}>
+          <Button fullWidth onClick={goCheckout}>
             {ctaLabel}
           </Button>
         </div>

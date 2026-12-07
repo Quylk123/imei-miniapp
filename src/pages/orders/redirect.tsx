@@ -16,7 +16,7 @@ import { Payment } from "zmp-sdk/apis";
 import Page from "@/components/ui/page";
 import { supabase } from "@/lib/supabase";
 import { pollOrderPaid } from "@/services/payment";
-import { clearCartAtom, paymentSuccessNoticeAtom, selectedPackageAtom } from "@/state/atoms";
+import { clearCartAtom, paymentSuccessNoticeAtom } from "@/state/atoms";
 
 type Phase = "checking" | "pending" | "fail";
 
@@ -24,7 +24,6 @@ export default function OrderRedirectPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const setPaymentSuccess = useSetAtom(paymentSuccessNoticeAtom);
-  const setSelected = useSetAtom(selectedPackageAtom);
   const clearCart = useSetAtom(clearCartAtom);
   const [phase, setPhase] = useState<Phase>("checking");
   const [message, setMessage] = useState<string | null>(null);
@@ -37,8 +36,6 @@ export default function OrderRedirectPage() {
       if (cancelled) return;
       if (order?.kind === "physical") {
         clearCart();
-      } else {
-        setSelected(null);
       }
       setPaymentSuccess({
         orderId: order?.id ?? null,
@@ -97,7 +94,7 @@ export default function OrderRedirectPage() {
       cancelled = true;
       stopPolling?.();
     };
-  }, [navigate, location.search, setPaymentSuccess, setSelected, clearCart]);
+  }, [navigate, location.search, setPaymentSuccess, clearCart]);
 
   return (
     <Page>

@@ -12,6 +12,7 @@ import {
   type LinkableProduct,
 } from "@/data/supabase";
 import { displayImei } from "@/lib/format";
+import { isFreePackage, isPackageSelectable } from "@/lib/imei-package";
 
 import { startImeiPayment } from "@/services/payment";
 import {
@@ -94,9 +95,11 @@ export default function SelectProductPage() {
 
       const imeiId: string = result.imei.id;
 
-      // Auto-activate gói miễn phí (nếu có) — bỏ qua bước chọn gói + checkout
-      // để tối ưu UX kích hoạt lần đầu. Lifetime free cũng rơi vào nhánh này.
-      const freePkg = (result.eligible_packages ?? []).find((p) => p.price === 0);
+      // Auto-activate gói miễn phí (nếu có) — bỏ qua bước checkout
+      // để tối ưu UX kích hoạt lần đầu.
+      const freePkg = (result.eligible_packages ?? []).find(
+        (p) => isPackageSelectable(p) && isFreePackage(p),
+      );
       if (freePkg) {
         try {
           const payRes = await startImeiPayment({
@@ -109,13 +112,13 @@ export default function SelectProductPage() {
           navigate(`/orders/${payRes.order_id}/success`, { replace: true });
           return;
         } catch (autoErr) {
-          // Auto-activate fail (vd. trial đã dùng) → fallback sang trang chọn gói
+          // Auto-activate fail (vd. trial đã dùng) → fallback sang thẳng trang checkout
           console.warn("[select-product] auto-activate free pkg failed:", autoErr);
         }
       }
 
-      // Không có gói miễn phí → đi thẳng trang chọn gói cước (bỏ qua detail page)
-      navigate(`/my-imei/${imeiId}/packages`, { replace: true });
+      // Không có gói miễn phí → đi thẳng trang thanh toán (không còn trang chọn gói)
+      navigate(`/my-imei/${imeiId}/checkout`, { replace: true });
     } catch (err) {
       console.error("[select-product] link failed:", err);
       const msg = err instanceof Error ? err.message : "Không thể liên kết SIM.";

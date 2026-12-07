@@ -222,10 +222,10 @@ export default function ActivatePage() {
     window.location.reload();
   };
 
-  // User chọn "Thanh toán giúp" — IMEI giữ chủ cũ, B chỉ trả tiền cho gói
+  // User chọn "Thanh toán giúp" — IMEI giữ chủ cũ, B chỉ trả tiền cho gói trả phí duy nhất
   const handleRenewForOwner = () => {
     if (!imei) return;
-    navigate(`/renew/${imei.id}?imei=${encodeURIComponent(imei.imei_number)}`);
+    navigate(`/renew/${imei.id}/checkout?imei=${encodeURIComponent(imei.imei_number)}`);
   };
 
   // User chọn "Đổi chủ" — chuyển sang sub-step xác nhận
