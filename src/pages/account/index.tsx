@@ -44,7 +44,7 @@ export default function AccountPage() {
   const accountItems: MenuItem[] = [
     { icon: Simcard1, label: "SIM của tôi", onClick: () => navigate("/my-imei") },
     { icon: Receipt2, label: "Đơn hàng của tôi", onClick: () => navigate("/orders") },
-    { icon: People, label: "Giới thiệu & Hoa hồng", description: "Chia sẻ sản phẩm, nhận hoa hồng", onClick: () => navigate("/affiliate") },
+    { icon: People, label: "Chương trình giới thiệu", description: "Chia sẻ lời mời và theo dõi ghi nhận", onClick: () => navigate("/affiliate") },
   ];
 
   const supportItems: MenuItem[] = [

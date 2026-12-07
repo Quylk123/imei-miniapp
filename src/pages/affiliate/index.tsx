@@ -1,416 +1,211 @@
-import {
-  ArrowRight2,
-  Copy,
-  MoneyRecive,
-  People,
-  TickCircle,
-  Timer1,
-  UserOctagon,
-} from "iconsax-react";
+import { ArrowRight2, MessageText, MoneyRecive, People } from "iconsax-react";
 import { useAtomValue } from "jotai";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "zmp-ui";
 
+import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
 import { fetchAffiliateData, fetchCommissions } from "@/data/supabase";
-import { copyText } from "@/lib/clipboard";
-import { formatRelative, formatVND } from "@/lib/format";
+import { formatVND } from "@/lib/format";
+import { openSupportChat } from "@/lib/support";
 import { authInitializedAtom, customerAtom } from "@/state/atoms";
-import type { AffiliateCommission, AffiliateStats, Referral } from "@/types";
+import type { AffiliateCommission, AffiliateStats } from "@/types";
 
+import { ReferralList, ReferrerCard, type ReferralFilter } from "./referrals";
+import ShareInvitation from "./share-invitation";
+
+type View = "overview" | "referrals";
 type CommissionFilter = "all" | "pending" | "approved";
+type OverviewData = Awaited<ReturnType<typeof fetchAffiliateData>> & {
+  commissions: AffiliateCommission[];
+};
+type LoadResult = { customerId: string; view: View; data: OverviewData | null };
 
-const COMMISSION_STATUS_META: Record<
-  AffiliateCommission["status"],
-  { label: string; textColor: string; bgColor: string }
-> = {
-  pending: { label: "Đang chờ", textColor: "#b45309", bgColor: "rgba(245,166,35,0.15)" },
-  approved: { label: "Đã duyệt", textColor: "#0d7a4a", bgColor: "rgba(62,207,142,0.18)" },
-  cancelled: { label: "Đã hủy", textColor: "#8e2020", bgColor: "rgba(229,72,77,0.15)" },
+const COMMISSION_FILTERS: { key: CommissionFilter; label: string }[] = [
+  { key: "all", label: "Tất cả" },
+  { key: "pending", label: "Đang chờ" },
+  { key: "approved", label: "Đã duyệt" },
+];
+const COMMISSION_STATUSES = {
+  pending: { label: "Đang chờ", style: "bg-[#fff1e4] text-[#8c3707]" },
+  approved: { label: "Đã duyệt", style: "bg-[#e4f5eb] text-[#15613c]" },
+  cancelled: { label: "Đã hủy", style: "bg-[#fdebea] text-[#a6262f]" },
 };
 
-export default function AffiliatePage() {
-  const customer = useAtomValue(customerAtom);
-  const authInitialized = useAtomValue(authInitializedAtom);
-  const [stats, setStats] = useState<AffiliateStats | null>(null);
-  const [referees, setReferees] = useState<Referral[]>([]);
-  const [commissions, setCommissions] = useState<AffiliateCommission[]>([]);
-  const [filter, setFilter] = useState<CommissionFilter>("all");
-  const [loading, setLoading] = useState(true);
-  const [copied, setCopied] = useState(false);
-  const [shareError, setShareError] = useState("");
-  const [manualLink, setManualLink] = useState("");
+const card = "rounded-2xl border border-[#cbd8e7] bg-white p-4";
 
-  const loadData = useCallback(async () => {
-    if (!customer) return;
-    setLoading(true);
-    try {
-      const [affData, comms] = await Promise.all([
-        fetchAffiliateData(customer.id),
-        fetchCommissions(customer.id),
-      ]);
-      setStats(affData.stats);
-      setReferees(affData.referees);
-      setCommissions(comms);
-    } catch (err) {
-      console.error("[affiliate] Failed to load:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [customer]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  const filteredCommissions = commissions.filter((c) => {
-    if (filter === "all") return true;
-    return c.status === filter;
-  });
-
-  const getReferralLink = () => {
-    if (!customer?.phone) throw new Error("Thiếu số điện thoại");
-    const { APP_ID: appId } = window as Window & { APP_ID?: string };
-    if (!appId || !/^\d+$/.test(appId)) throw new Error("Thiếu mã Mini App");
-    const link = new URL(`https://zalo.me/s/${appId}/`);
-    link.searchParams.set("ref", customer.phone);
-    return link.toString();
-  };
-
-  const shareReferralLink = async () => {
-    setShareError("");
-    try {
-      const link = getReferralLink();
-      const { openShareSheet } = await import("zmp-sdk/apis");
-      await openShareSheet({ type: "link", data: { link, chatOnly: true } });
-    } catch {
-      setShareError("Chưa chia sẻ được qua Zalo. Vui lòng thử Sao chép link giới thiệu.");
-    }
-  };
-
-  const copyReferralLink = async () => {
-    setShareError("");
-    setManualLink("");
-    try {
-      const link = getReferralLink();
-      if (!(await copyText(link))) {
-        setCopied(false);
-        setManualLink(link);
-        return;
-      }
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setShareError("Chưa tạo được link giới thiệu. Vui lòng thử lại.");
-    }
-  };
-
-  if (!customer) {
-    return (
-      <Page>
-        <div role="status" className="py-xxl text-center text-muted">
-          {!authInitialized ? "Đang khôi phục phiên đăng nhập…" : "Vui lòng đăng nhập để sử dụng tính năng giới thiệu."}
+function Balance({ stats }: { stats: AffiliateStats }) {
+  return (
+    <section className="overflow-hidden rounded-[20px] bg-[#073775] p-4 text-white">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm text-white/90">Có thể nhận</h2>
+          <p className="mt-1 break-words text-[28px] font-bold leading-tight tabular-nums">{formatVND(stats.balance)}</p>
         </div>
-      </Page>
-    );
-  }
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 text-[#ffdaab]">
+          <MoneyRecive size={24} variant="Linear" aria-hidden="true" />
+        </span>
+      </div>
+      <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-white/25 pt-3">
+        {[
+          ["Đã duyệt", stats.total_approved],
+          ["Đang chờ", stats.total_pending],
+          ["Đã chi trả", stats.total_withdrawn],
+        ].map(([label, amount]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-xs text-white/80">{label}</dt>
+            <dd className="mt-1 break-words text-sm font-semibold tabular-nums">{formatVND(Number(amount))}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
-  if (loading) {
-    return (
-      <Page>
-        <div className="py-xxl text-center text-muted">Đang tải...</div>
-      </Page>
-    );
-  }
+function CommissionHistory({ items }: { items: AffiliateCommission[] }) {
+  const [filter, setFilter] = useState<CommissionFilter>("all");
+  const rows = items.filter((item) => filter === "all" || item.status === filter);
 
   return (
-    <Page>
-      <div className="space-y-lg pb-base">
-        {/* ── Hero stats card ── */}
-        <section className="rounded-xl bg-gradient-to-br from-brand via-brand-active to-[#1d4ed8] p-base text-white relative overflow-hidden">
-          {/* Decorative circles */}
-          <div className="absolute -top-10 -right-10 w-32 h-32 rounded-full bg-white/10" />
-          <div className="absolute -bottom-8 -left-8 w-24 h-24 rounded-full bg-white/5" />
-
-          <div className="relative z-10">
-            <div className="flex items-center gap-sm mb-md">
-              <MoneyRecive size={22} variant="Bold" color="#fff" />
-              <h2 className="text-[18px] leading-[1.25] font-semibold">
-                Hoa hồng của bạn
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-2 gap-md">
-              <div>
-                <div className="text-[24px] leading-[1.18] font-bold">
-                  {formatVND(stats?.balance ?? 0)}
-                </div>
-                <div className="text-[12px] leading-[1.18] text-white/70 mt-xxs">
-                  Số dư khả dụng
-                </div>
-              </div>
-              <div>
-                <div className="text-[20px] leading-[1.18] font-bold text-white/90">
-                  {formatVND(stats?.total_approved ?? 0)}
-                </div>
-                <div className="text-[12px] leading-[1.18] text-white/70 mt-xxs">
-                  Tổng đã duyệt
-                </div>
-              </div>
-              <div>
-                <div className="text-[20px] leading-[1.18] font-bold text-white/90">
-                  {formatVND(stats?.total_pending ?? 0)}
-                </div>
-                <div className="text-[12px] leading-[1.18] text-white/70 mt-xxs">
-                  Đang chờ
-                </div>
-              </div>
-              <div>
-                <div className="text-[20px] leading-[1.18] font-bold text-white/90">
-                  {formatVND(stats?.total_withdrawn ?? 0)}
-                </div>
-                <div className="text-[12px] leading-[1.18] text-white/70 mt-xxs">
-                  Đã rút
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ── Copy referral link ── */}
-        <section className="space-y-sm">
+    <section className={card}>
+      <h2 className="text-base font-semibold text-[#102747]">Lịch sử ghi nhận</h2>
+      <div role="group" aria-label="Lọc lịch sử ghi nhận" className="mt-3 flex flex-wrap gap-2">
+        {COMMISSION_FILTERS.map(({ key, label }) => (
           <button
-            type="button"
-            onClick={shareReferralLink}
-            disabled={!customer.phone}
-            className="w-full rounded-md bg-brand p-base font-semibold text-white disabled:opacity-60"
+            key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}
+            className={
+              "min-h-11 rounded-xl px-3 text-xs font-semibold " +
+              (filter === key ? "bg-[#e7f2ff] text-[#0754bf]" : "bg-[#f4f7fb] text-[#53647c]")
+            }
           >
-            Chia sẻ qua Zalo
+            {label}
           </button>
-          {shareError && <p role="status" className="text-sm text-muted">{shareError}</p>}
-          {manualLink && (
-            <div className="space-y-xs">
-              <p id="manual-referral-copy" role="status" className="text-sm text-muted">Nhấn giữ link bên dưới rồi chọn Sao chép.</p>
-              <input aria-label="Link giới thiệu" aria-describedby="manual-referral-copy" className="w-full rounded-md border p-sm text-[16px]" readOnly value={manualLink} onFocus={(event) => event.currentTarget.select()} />
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={copyReferralLink}
-            disabled={!customer.phone}
-            className="w-full flex items-center gap-md rounded-md border border-hairline p-base active:bg-surface-soft transition-colors disabled:opacity-60 disabled:active:bg-transparent"
-          >
-            <span className="w-10 h-10 rounded-full bg-brand/10 text-brand flex items-center justify-center shrink-0">
-              <Copy size={20} variant="Linear" />
-            </span>
-            <div className="flex-1 min-w-0 text-left">
-              <div className="text-[16px] leading-[1.25] font-medium text-ink">
-                {copied ? "Đã sao chép!" : "Sao chép link giới thiệu"}
-              </div>
-              <div className="text-[13px] leading-[1.23] text-muted mt-xxs truncate">
-                {customer.phone ? (
-                  <>SĐT của bạn: <span className="font-semibold text-brand">{customer.phone}</span></>
-                ) : (
-                  <span className="text-[#c0392b]">Cần xác thực số điện thoại để chia sẻ</span>
-                )}
-              </div>
-            </div>
-            <ArrowRight2 size={18} variant="Linear" className="text-muted shrink-0" />
-          </button>
-        </section>
-
-        {/* ── Người giới thiệu bạn ── */}
-        {stats?.referrer && (
-          <section>
-            <h2 className="text-[12px] leading-[1.18] uppercase tracking-[0.32px] font-bold text-muted mb-sm px-xs">
-              Người giới thiệu bạn
-            </h2>
-            <div className="rounded-md border border-hairline p-base flex items-center gap-md">
-              {stats.referrer.avatar_url ? (
-                <img
-                  src={stats.referrer.avatar_url}
-                  alt={stats.referrer.name}
-                  className="w-10 h-10 rounded-full object-cover shrink-0"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-full bg-brand/10 flex items-center justify-center text-brand text-[16px] font-bold shrink-0">
-                  {stats.referrer.name.charAt(0).toUpperCase()}
-                </div>
-              )}
-              <div className="flex-1 min-w-0">
-                <div className="text-[16px] leading-[1.25] font-medium text-ink truncate">
-                  {stats.referrer.name}
-                </div>
-                <div className="text-[13px] leading-[1.23] text-muted mt-xxs">
-                  Đã giới thiệu bạn vào ứng dụng
-                </div>
-              </div>
-              <UserOctagon size={20} variant="Bold" className="text-brand shrink-0" />
-            </div>
-          </section>
-        )}
-
-        {/* ── Danh sách người được giới thiệu ── */}
-        <section>
-          <div className="flex items-center justify-between mb-sm px-xs">
-            <h2 className="text-[12px] leading-[1.18] uppercase tracking-[0.32px] font-bold text-muted">
-              Bạn bè đã giới thiệu ({referees.length})
-            </h2>
-            <People size={16} variant="Linear" className="text-muted" />
-          </div>
-
-          {referees.length === 0 ? (
-            <div className="rounded-md border border-hairline p-base text-center">
-              <People size={32} variant="Linear" className="text-muted mx-auto mb-sm" />
-              <div className="text-[14px] leading-[1.43] text-muted">
-                Bạn chưa giới thiệu ai. Hãy chia sẻ sản phẩm để bắt đầu!
-              </div>
-            </div>
-          ) : (
-            <ul className="rounded-md border border-hairline overflow-hidden">
-              {referees.map((ref, i) => (
-                <li
-                  key={ref.id}
-                  className={`flex items-center gap-md px-base py-md ${
-                    i !== referees.length - 1 ? "border-b border-hairline-soft" : ""
-                  }`}
-                >
-                  {ref.referee_avatar ? (
-                    <img
-                      src={ref.referee_avatar}
-                      alt={ref.referee_name ?? ""}
-                      className="w-10 h-10 rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 rounded-full bg-surface-strong flex items-center justify-center text-ink text-[16px] font-bold shrink-0">
-                      {(ref.referee_name ?? "?").charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[16px] leading-[1.25] font-medium text-ink truncate">
-                      {ref.referee_name ?? "Khách hàng"}
-                    </div>
-                    <div className="text-[13px] leading-[1.23] text-muted mt-xxs">
-                      Tham gia {formatRelative(ref.created_at)}
-                    </div>
-                  </div>
-                  {ref.has_ordered ? (
-                    <span className="inline-flex items-center gap-xxs px-sm py-xxs rounded-full text-[11px] font-semibold bg-[#e8f5e9] text-[#2e7d32]">
-                      <TickCircle size={12} variant="Bold" />
-                      Đã mua
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-xxs px-sm py-xxs rounded-full text-[11px] font-semibold bg-surface-strong text-muted">
-                      <Timer1 size={12} variant="Linear" />
-                      Chưa mua
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {/* ── Lịch sử hoa hồng ── */}
-        <section>
-          <h2 className="text-[12px] leading-[1.18] uppercase tracking-[0.32px] font-bold text-muted mb-sm px-xs">
-            Lịch sử hoa hồng
-          </h2>
-
-          {/* Filter tabs */}
-          <div className="flex gap-sm mb-md">
-            {(
-              [
-                { key: "all", label: "Tất cả" },
-                { key: "pending", label: "Đang chờ" },
-                { key: "approved", label: "Đã duyệt" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => setFilter(tab.key)}
-                className={`px-md py-xs rounded-full text-[13px] font-medium transition-colors ${
-                  filter === tab.key
-                    ? "bg-brand text-white"
-                    : "bg-surface-strong text-muted active:bg-surface-soft"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {filteredCommissions.length === 0 ? (
-            <div className="rounded-md border border-hairline p-base text-center">
-              <MoneyRecive size={32} variant="Linear" className="text-muted mx-auto mb-sm" />
-              <div className="text-[14px] leading-[1.43] text-muted">
-                {filter === "all"
-                  ? "Chưa có hoa hồng nào."
-                  : `Không có hoa hồng "${filter === "pending" ? "đang chờ" : "đã duyệt"}".`}
-              </div>
-            </div>
-          ) : (
-            <ul className="space-y-sm">
-              {filteredCommissions.map((comm) => {
-                const meta = COMMISSION_STATUS_META[comm.status];
-                return (
-                  <li
-                    key={comm.id}
-                    className="rounded-md border border-hairline p-base"
-                  >
-                    <div className="flex items-start gap-md">
-                      {comm.product_thumbnail ? (
-                        <img
-                          src={comm.product_thumbnail}
-                          alt={comm.product_name}
-                          className="w-12 h-12 rounded-sm object-cover bg-surface-strong shrink-0"
-                        />
-                      ) : (
-                        <div className="w-12 h-12 rounded-sm bg-surface-strong shrink-0" />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <div className="text-[14px] leading-[1.25] font-medium text-ink line-clamp-1">
-                          {comm.product_name}
-                        </div>
-                        <div className="text-[13px] leading-[1.23] text-muted mt-xxs">
-                          Người mua: {comm.referee_name}
-                        </div>
-                        <div className="text-[12px] leading-[1.18] text-muted mt-xxs">
-                          Đơn #{comm.order_id} · {comm.commission_rate}% trên {formatVND(comm.item_subtotal)}
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-[16px] leading-[1.25] font-bold text-ink">
-                          +{formatVND(comm.total_commission)}
-                        </div>
-                        <span
-                          className="inline-block mt-xs px-sm py-xxs rounded-full text-[11px] font-semibold"
-                          style={{
-                            color: meta.textColor,
-                            backgroundColor: meta.bgColor,
-                          }}
-                        >
-                          {meta.label}
-                        </span>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        {/* ── Đổi thưởng info ── */}
-        <section className="rounded-md border border-dashed border-brand/30 bg-brand/5 p-base">
-          <div className="text-[14px] leading-[1.43] text-ink font-medium">
-            🎁 Đổi thưởng hoa hồng
-          </div>
-          <div className="text-[13px] leading-[1.38] text-muted mt-xs">
-            Để đổi thưởng hoa hồng, vui lòng liên hệ qua Zalo OA. Chúng tôi sẽ hỗ trợ bạn
-            trong thời gian sớm nhất.
-          </div>
-        </section>
+        ))}
       </div>
-    </Page>
+
+      {rows.length === 0 ? (
+        <p className="mt-3 rounded-xl bg-[#f4f7fb] p-4 text-center text-sm text-[#53647c]">
+          {filter === "all" ? "Chưa có khoản ghi nhận nào." : "Không có khoản ghi nhận ở trạng thái này."}
+        </p>
+      ) : (
+        <ul className="mt-2 divide-y divide-[#e9eff6]">
+          {rows.map((item) => {
+            const status = COMMISSION_STATUSES[item.status];
+            return (
+              <li key={item.id} className="flex items-start gap-2.5 py-3">
+                {item.product_thumbnail && (
+                  <img src={item.product_thumbnail} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded-lg bg-[#f4f7fb] object-cover" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-sm font-semibold text-[#102747]">{item.product_name}</p>
+                  <p className="mt-1 break-words text-xs text-[#53647c]">Người mua: {item.referee_name}</p>
+                  <p className="mt-1 text-xs text-[#53647c]">Đơn #{item.order_id} · {item.commission_rate}% trên {formatVND(item.item_subtotal)}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-bold tabular-nums text-[#102747]">+{formatVND(item.total_commission)}</p>
+                  <span className={"mt-1 inline-block rounded-full px-2 py-1 text-[11px] font-semibold " + status.style}>
+                    {status.label}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
+}
+
+export default function AffiliatePage({ view = "overview" }: { view?: View }) {
+  const customer = useAtomValue(customerAtom);
+  const initialized = useAtomValue(authInitializedAtom);
+  const navigate = useNavigate();
+  const customerId = customer?.id;
+  const [result, setResult] = useState<LoadResult | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [filter, setFilter] = useState<ReferralFilter>("all");
+
+  useEffect(() => {
+    if (!customerId) return;
+    let active = true;
+    const request = view === "overview" ? fetchCommissions(customerId) : Promise.resolve([]);
+    void Promise.all([fetchAffiliateData(customerId), request]).then(
+      ([data, commissions]) => {
+        if (active) setResult({ customerId, view, data: { ...data, commissions } });
+      },
+      (error) => {
+        console.error("[affiliate] Failed to load:", error);
+        if (active) setResult({ customerId, view, data: null });
+      },
+    );
+
+    return () => { active = false; };
+  }, [customerId, retry, view]);
+
+  function retryLoad() {
+    setResult(null);
+    setRetry((count) => count + 1);
+  }
+
+  const current = result?.customerId === customerId && result?.view === view ? result : null;
+  let contents;
+  if (!initialized) {
+    contents = <p role="status" className="px-2 py-10 text-center text-sm text-[#53647c]">Đang kiểm tra liên kết thành viên…</p>;
+  } else if (!customer) {
+    contents = (
+      <section className={card + " space-y-3"}>
+        <h2 className="text-base font-semibold text-[#102747]">Liên kết thành viên</h2>
+        <p className="text-sm text-[#53647c]">Liên kết qua Zalo để chia sẻ lời mời và xem danh sách giới thiệu của bạn.</p>
+        <Button fullWidth type="button" onClick={() => navigate("/auth", {
+          state: { redirectTo: view === "referrals" ? "/affiliate/referrals" : "/affiliate", reason: "Liên kết thành viên để dùng tính năng giới thiệu." },
+        })}>
+          Liên kết thành viên
+        </Button>
+      </section>
+    );
+  } else if (!current) {
+    contents = <p role="status" className="px-2 py-10 text-center text-sm text-[#53647c]">Đang tải dữ liệu giới thiệu…</p>;
+  } else if (!current.data) {
+    contents = (
+      <div role="alert" className={card + " space-y-3"}>
+        <p className="text-sm text-[#53647c]">Chưa tải được dữ liệu giới thiệu. Vui lòng thử lại.</p>
+        <Button type="button" variant="secondary" onClick={retryLoad}>Thử lại</Button>
+      </div>
+    );
+  } else {
+    const { stats, referees, commissions } = current.data;
+    const ordered = referees.filter((referral) => referral.has_ordered).length;
+    contents = view === "referrals" ? (
+      <ReferralList referees={referees} referrer={stats.referrer} filter={filter} onFilter={setFilter} />
+    ) : (
+      <>
+        <Balance stats={stats} />
+        <button
+          type="button" onClick={() => navigate("/affiliate/referrals")}
+          className={card + " flex w-full items-center gap-3 text-left active:bg-[#eef5ff]"}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7f2ff] text-[#0754bf]">
+            <People size={21} variant="Linear" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-[#102747]">Danh sách giới thiệu</span>
+            <span className="mt-0.5 block text-xs text-[#53647c]">{referees.length} người · {ordered} đã mua</span>
+          </span>
+          <ArrowRight2 size={18} variant="Linear" className="shrink-0 text-[#53647c]" aria-hidden="true" />
+        </button>
+        <ReferrerCard referrer={stats.referrer} />
+        <ShareInvitation key={customer.id} phone={customer.phone} />
+        <CommissionHistory key={customer.id} items={commissions} />
+        <section className={card}>
+          <h2 className="text-base font-semibold text-[#102747]">Hỗ trợ đối soát</h2>
+          <p className="mt-1 text-sm text-[#53647c]">Liên hệ để được hỗ trợ nhận khoản đã duyệt.</p>
+          <button type="button" onClick={() => void openSupportChat()} className="mt-1 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#0754bf]">
+            <MessageText size={18} variant="Linear" aria-hidden="true" /> Nhắn Zalo OA
+          </button>
+        </section>
+      </>
+    );
+  }
+
+  return <Page noBottomNavSpace className="!bg-[#f4f7fb]"><div className="mx-auto max-w-xl space-y-3 pb-4">{contents}</div></Page>;
 }
