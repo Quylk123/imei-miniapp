@@ -14,8 +14,13 @@ import { useNavigate } from "react-router-dom";
 
 import BannerCarousel from "@/components/home/banner-carousel";
 import CategoryStrip from "@/components/home/category-strip";
-import SearchPill, { SearchOverlay } from "@/components/home/search-pill";
-import { ProductCardSkeleton } from "@/components/common/skeleton";
+import { SearchOverlay } from "@/components/home/search-pill";
+import {
+  BannerSkeleton,
+  CategoryStripSkeleton,
+  HomeUtilitiesSkeleton,
+  ProductCardSkeleton,
+} from "@/components/common/skeleton";
 import PageHero from "@/components/layout/page-hero";
 import ProductCard from "@/components/product/product-card";
 import Button from "@/components/ui/button";
@@ -59,20 +64,34 @@ export default function HomePage() {
   const catalogRef = useRef<HTMLDivElement>(null);
 
   const filtered = useMemo(() => {
-    return products.filter((p) => {
-      if (categoryId && p.category !== categoryId) return false;
-      if (query.trim()) {
-        const q = query.trim().toLowerCase();
-        if (!p.name.toLowerCase().includes(q) && !p.description.toLowerCase().includes(q)) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [query, categoryId, products]);
+    if (!categoryId) return products;
+    return products.filter((p) => p.category === categoryId);
+  }, [categoryId, products]);
 
-  const isSearching = query.trim() !== "";
+  const searchTerm = query.trim().toLowerCase();
+  const searchResults = useMemo(() => {
+    if (!searchTerm) return [];
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(searchTerm) ||
+        p.description.toLowerCase().includes(searchTerm),
+    );
+  }, [searchTerm, products]);
+
   const activeCategory = categories.find((c) => c.id === categoryId);
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery("");
+  };
+
+  const pickCategoryFromSearch = (id: string) => {
+    closeSearch();
+    setCategoryId(id);
+    setTimeout(() => {
+      catalogRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  };
 
   const openProtected = (path: string, reason: string) => {
     if (!customer) {
@@ -102,9 +121,9 @@ export default function HomePage() {
   };
 
   const displayedProducts = useMemo(() => {
-    if (isSearching || categoryId) return filtered;
+    if (categoryId) return filtered;
     return featured.length > 0 ? featured : products;
-  }, [isSearching, categoryId, filtered, featured, products]);
+  }, [categoryId, filtered, featured, products]);
 
   const quickTools = [
     {
@@ -154,32 +173,16 @@ export default function HomePage() {
       }
     >
       <div className="space-y-lg">
-        {isSearching && (
-          <section className="space-y-md">
-            <SearchPill value={query} onChange={setQuery} />
-            <div className="flex items-center justify-between">
-              <h2 className="text-[16px] font-bold text-ink">
-                Kết quả tìm kiếm ({filtered.length})
-              </h2>
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                className="text-[13px] font-semibold text-brand"
-              >
-                Xóa bộ lọc
-              </button>
-            </div>
-          </section>
-        )}
-
-        {!isSearching && (
+        {(
           <>
             {/* Hero Banner */}
             <section>
-              {banners.length > 0 ? (
+              {loading ? (
+                <BannerSkeleton />
+              ) : banners.length > 0 ? (
                 <BannerCarousel banners={banners} />
               ) : (
-                <div className="vt88-hero-gradient rounded-[20px] p-5 relative overflow-hidden text-white shadow-card">
+                <div className="vt88-hero-gradient rounded-[20px] p-5 aspect-[16/9] flex flex-col justify-center relative overflow-hidden text-white shadow-card">
                   {/* Decorative concentric rings */}
                   <div className="pointer-events-none absolute -right-10 -bottom-10 w-44 h-44 rounded-full border border-white/10" />
                   <div className="pointer-events-none absolute -right-4 -bottom-4 w-32 h-32 rounded-full border border-white/15" />
@@ -219,11 +222,15 @@ export default function HomePage() {
               <h2 className="text-[18px] leading-[1.3] font-bold text-ink tracking-[-0.2px] mb-3">
                 Danh mục sản phẩm
               </h2>
-              <CategoryStrip
-                categories={categories}
-                activeId={categoryId}
-                onChange={setCategoryId}
-              />
+              {loading ? (
+                <CategoryStripSkeleton />
+              ) : (
+                <CategoryStrip
+                  categories={categories}
+                  activeId={categoryId}
+                  onChange={setCategoryId}
+                />
+              )}
             </section>
 
             {/* Tiện ích bento grid */}
@@ -231,76 +238,82 @@ export default function HomePage() {
               <h2 className="text-[18px] leading-[1.3] font-bold text-ink tracking-[-0.2px] mb-3">
                 Tiện ích
               </h2>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => openProtected("/my-imei", "Đăng nhập để xem danh sách SIM của bạn.")}
-                  className="vt88-orange-gradient rounded-[20px] p-4 text-white flex flex-col justify-between min-h-[144px] relative overflow-hidden text-left shadow-card active:opacity-95 active:scale-[0.985] transition-all duration-150"
-                >
-                  <div className="pointer-events-none absolute -right-6 -top-6 w-24 h-24 rounded-full border border-white/20" />
-                  <div className="pointer-events-none absolute -right-2 -top-2 w-16 h-16 rounded-full border border-white/15" />
+              {loading ? (
+                <HomeUtilitiesSkeleton />
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openProtected("/my-imei", "Đăng nhập để xem danh sách SIM của bạn.")}
+                    className="vt88-orange-gradient rounded-[20px] p-4 text-white flex flex-col justify-between min-h-[144px] relative overflow-hidden text-left shadow-card active:opacity-95 active:scale-[0.985] transition-all duration-150"
+                  >
+                    <div className="pointer-events-none absolute -right-6 -top-6 w-24 h-24 rounded-full border border-white/20" />
+                    <div className="pointer-events-none absolute -right-2 -top-2 w-16 h-16 rounded-full border border-white/15" />
 
-                  <div className="flex items-start justify-between gap-2 relative z-10">
-                    <span className="w-10 h-10 rounded-[12px] bg-surface text-accent flex items-center justify-center shadow-card">
-                      <Simcard1 size={20} variant="Linear" />
-                    </span>
-                    {customer && myImeis.length > 0 && (
-                      <span className="px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-bold tabular-nums backdrop-blur-sm">
-                        {myImeis.length} SIM
+                    <div className="flex items-start justify-between gap-2 relative z-10">
+                      <span className="w-10 h-10 rounded-[12px] bg-surface text-accent flex items-center justify-center shadow-card">
+                        <Simcard1 size={20} variant="Linear" />
                       </span>
-                    )}
-                  </div>
-
-                  <div className="mt-4 relative z-10">
-                    <div className="text-[16px] leading-[1.25] font-bold">
-                      SIM Của Tôi
-                    </div>
-                    <div className="mt-1 flex items-center justify-between gap-1 text-[12px] font-medium text-white/90">
-                      <span className="truncate">
-                        {customer && myImeis.length > 0
-                          ? simAttentionCount > 0
-                            ? `${simAttentionCount} SIM cần gia hạn`
-                            : "Tất cả đang ổn định"
-                          : "Quản lý & gia hạn nhanh"}
-                      </span>
-                      <ArrowRight2 size={14} variant="Linear" className="shrink-0" />
-                    </div>
-                  </div>
-                </button>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  {quickTools.map((tool) => {
-                    const ToolIcon = tool.icon;
-                    return (
-                      <button
-                        key={tool.label}
-                        type="button"
-                        onClick={tool.onClick}
-                        className="bg-surface rounded-[16px] border border-hairline-soft p-2.5 flex flex-col items-center justify-center gap-1.5 shadow-card active:bg-surface-soft active:scale-95 transition-all duration-150"
-                      >
-                        <span className="w-9 h-9 rounded-[12px] bg-brand-soft text-brand flex items-center justify-center">
-                          <ToolIcon size={18} variant="Linear" />
+                      {customer && myImeis.length > 0 && (
+                        <span className="px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-bold tabular-nums backdrop-blur-sm">
+                          {myImeis.length} SIM
                         </span>
-                        <span className="text-[11px] leading-[1.2] font-semibold text-ink">
-                          {tool.label}
+                      )}
+                    </div>
+
+                    <div className="mt-4 relative z-10">
+                      <div className="text-[16px] leading-[1.25] font-bold">
+                        SIM Của Tôi
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-1 text-[12px] font-medium text-white/90">
+                        <span className="truncate">
+                          {customer && myImeis.length > 0
+                            ? simAttentionCount > 0
+                              ? `${simAttentionCount} SIM cần gia hạn`
+                              : "Tất cả đang ổn định"
+                            : "Quản lý & gia hạn nhanh"}
                         </span>
-                      </button>
-                    );
-                  })}
+                        <ArrowRight2 size={14} variant="Linear" className="shrink-0" />
+                      </div>
+                    </div>
+                  </button>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {quickTools.map((tool) => {
+                      const ToolIcon = tool.icon;
+                      return (
+                        <button
+                          key={tool.label}
+                          type="button"
+                          onClick={tool.onClick}
+                          className="bg-surface rounded-[16px] border border-hairline-soft p-2.5 flex flex-col items-center justify-center gap-1.5 shadow-card active:bg-surface-soft active:scale-95 transition-all duration-150"
+                        >
+                          <span className="w-9 h-9 rounded-[12px] bg-brand-soft text-brand flex items-center justify-center">
+                            <ToolIcon size={18} variant="Linear" />
+                          </span>
+                          <span className="text-[11px] leading-[1.2] font-semibold text-ink">
+                            {tool.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
             </section>
           </>
         )}
 
         {/* Sản phẩm nổi bật / Danh sách sản phẩm */}
         <section ref={catalogRef}>
-          {!isSearching && (
+          {(
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-[18px] leading-[1.3] font-bold text-ink tracking-[-0.2px]">
                 {activeCategory ? activeCategory.name : "Sản phẩm nổi bật"}
               </h2>
-              {categoryId ? (
+              {loading ? (
+                <div aria-hidden="true" className="h-4 w-16 rounded-[6px] vt88-shimmer" />
+              ) : categoryId ? (
                 <button
                   type="button"
                   onClick={() => setCategoryId(null)}
@@ -348,7 +361,7 @@ export default function HomePage() {
         </section>
 
         {/* Prompt liên kết thành viên cho khách vãng lai */}
-        {authInitialized && !customer && !isSearching && (
+        {!loading && authInitialized && !customer && (
           <section className="bg-surface rounded-[16px] border border-hairline-soft p-4 shadow-card">
             <div className="flex items-center gap-3">
               <span className="w-10 h-10 rounded-[12px] bg-brand-soft flex items-center justify-center text-brand shrink-0">
@@ -381,8 +394,77 @@ export default function HomePage() {
         open={searchOpen}
         value={query}
         onChange={setQuery}
-        onClose={() => setSearchOpen(false)}
-      />
+        onClose={closeSearch}
+      >
+        {!searchTerm ? (
+          <div className="space-y-lg">
+            {categories.length > 0 && (
+              <section>
+                <h3 className="text-[14px] font-bold text-ink mb-2.5">Tìm theo danh mục</h3>
+                <div className="flex flex-wrap gap-2">
+                  {categories.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => pickCategoryFromSearch(c.id)}
+                      className="h-9 px-3.5 rounded-full bg-surface border border-hairline-soft text-[13px] font-semibold text-ink active:bg-brand-soft active:border-brand active:text-brand transition-colors"
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+            {featured.length > 0 && (
+              <section>
+                <h3 className="text-[14px] font-bold text-ink mb-2.5">Gợi ý cho bạn</h3>
+                <div className="space-y-3">
+                  {featured.slice(0, 3).map((p) => (
+                    <ProductCard key={p.id} product={p} />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        ) : searchResults.length === 0 ? (
+          <div className="flex flex-col items-center text-center pt-10 px-6">
+            <span className="w-16 h-16 rounded-full bg-brand-soft text-brand flex items-center justify-center">
+              <SearchNormal1 size={28} variant="Linear" />
+            </span>
+            <div className="text-[15px] font-bold text-ink mt-4">
+              Không tìm thấy “{query.trim()}”
+            </div>
+            <div className="text-[13px] text-muted mt-1">
+              Thử từ khoá khác hoặc chọn danh mục bên dưới.
+            </div>
+            {categories.length > 0 && (
+              <div className="flex flex-wrap justify-center gap-2 mt-5">
+                {categories.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => pickCategoryFromSearch(c.id)}
+                    className="h-9 px-3.5 rounded-full bg-surface border border-hairline-soft text-[13px] font-semibold text-ink active:bg-brand-soft transition-colors"
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <section>
+            <div className="text-[13px] text-muted mb-2.5">
+              {searchResults.length} sản phẩm phù hợp
+            </div>
+            <div className="space-y-3">
+              {searchResults.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
+        )}
+      </SearchOverlay>
     </Page>
   );
 }

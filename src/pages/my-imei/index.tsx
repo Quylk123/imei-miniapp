@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 
 import EmptyState from "@/components/common/empty-state";
 import { ImeiCardSkeleton } from "@/components/common/skeleton";
-import SearchPill, { SearchOverlay } from "@/components/home/search-pill";
+import { SearchOverlay } from "@/components/home/search-pill";
 import ImeiCard from "@/components/imei/imei-card";
 import PageHero from "@/components/layout/page-hero";
 import Button from "@/components/ui/button";
@@ -91,15 +91,22 @@ export default function MyImeiPage() {
 
   const query = search.replace(/\s+/g, "").toUpperCase();
   const displayedImeis = useMemo(() => {
-    const base =
-      tab === "renew"
-        ? renewImeis
-        : tab === "active"
-          ? activeImeis
-          : [...visibleImeis].sort(compareImeis);
-    if (!query) return base;
-    return base.filter((imei) => imei.imei_number.toUpperCase().includes(query));
-  }, [tab, renewImeis, activeImeis, visibleImeis, query]);
+    if (tab === "renew") return renewImeis;
+    if (tab === "active") return activeImeis;
+    return [...visibleImeis].sort(compareImeis);
+  }, [tab, renewImeis, activeImeis, visibleImeis]);
+
+  const searchResults = useMemo(() => {
+    if (!query) return [];
+    return [...visibleImeis]
+      .filter((imei) => imei.imei_number.toUpperCase().includes(query))
+      .sort(compareImeis);
+  }, [visibleImeis, query]);
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearch("");
+  };
 
   const visibleTransferRequests = useMemo(() => {
     const fourteenDaysMs = 14 * 86400000;
@@ -228,17 +235,6 @@ export default function MyImeiPage() {
         </div>
       )}
 
-      {/* Thanh tìm kiếm hiện sẵn nếu đang nhập */}
-      {search.trim() !== "" && (
-        <div className="mb-4">
-          <SearchPill
-            value={search}
-            onChange={setSearch}
-            placeholder="Tìm theo số IMEI trên tem..."
-          />
-        </div>
-      )}
-
       {/* Tab Đổi chủ */}
       {tab === "transfer" ? (
         visibleTransferRequests.length === 0 ? (
@@ -326,9 +322,32 @@ export default function MyImeiPage() {
         open={searchOpen}
         value={search}
         onChange={setSearch}
-        onClose={() => setSearchOpen(false)}
+        onClose={closeSearch}
         placeholder="Tìm theo số IMEI trên tem..."
-      />
+      >
+        {!query ? (
+          <p className="text-[13px] text-muted text-center pt-6 px-6">
+            Nhập một phần số IMEI in trên tem thiết bị hoặc thẻ SIM để tìm nhanh.
+          </p>
+        ) : searchResults.length === 0 ? (
+          <div className="flex flex-col items-center text-center pt-10 px-6">
+            <span className="w-16 h-16 rounded-full bg-brand-soft text-brand flex items-center justify-center">
+              <SearchNormal1 size={28} variant="Linear" />
+            </span>
+            <div className="text-[15px] font-bold text-ink mt-4">Không tìm thấy SIM phù hợp</div>
+            <div className="text-[13px] text-muted mt-1">Kiểm tra lại số IMEI trên tem.</div>
+          </div>
+        ) : (
+          <section>
+            <div className="text-[13px] text-muted mb-2.5">{searchResults.length} SIM phù hợp</div>
+            <div className="space-y-3">
+              {searchResults.map((imei) => (
+                <ImeiCard key={imei.id} imei={imei} />
+              ))}
+            </div>
+          </section>
+        )}
+      </SearchOverlay>
     </Page>
   );
 }

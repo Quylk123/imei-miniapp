@@ -50,7 +50,7 @@ export default function BannerCarousel({ banners }: Props) {
           <div
             key={b.id}
             onClick={() => handleClick(b)}
-            className={`snap-start shrink-0 w-full relative rounded-[20px] overflow-hidden aspect-[16/9] bg-brand-strong shadow-card ${
+            className={`snap-start shrink-0 w-full relative rounded-[20px] overflow-hidden aspect-[16/9] vt88-shimmer shadow-card ${
               b.link_url ? "cursor-pointer" : ""
             }`}
           >
@@ -62,7 +62,11 @@ export default function BannerCarousel({ banners }: Props) {
             {(b.title || b.subtitle) && (
               <>
                 <div className="absolute inset-0 bg-gradient-to-t from-ink/70 via-ink/20 to-transparent" />
-                <div className="absolute bottom-base left-base right-base text-white">
+                <div
+                  className={`absolute ${
+                    banners.length > 1 ? "bottom-8" : "bottom-base"
+                  } left-base right-base text-white`}
+                >
                   {b.title && (
                     <div className="text-[20px] leading-[1.3] font-bold tracking-[-0.2px]">
                       {b.title}
@@ -80,12 +84,12 @@ export default function BannerCarousel({ banners }: Props) {
         ))}
       </div>
       {banners.length > 1 && (
-        <div className="flex justify-center gap-1.5 mt-2">
+        <div className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 px-2 py-1 rounded-full bg-ink/30 backdrop-blur-sm">
           {banners.map((_, i) => (
             <span
               key={i}
               className={`h-1.5 rounded-full transition-all ${
-                i === active ? "w-5 bg-brand" : "w-1.5 bg-hairline"
+                i === active ? "w-4 bg-white" : "w-1.5 bg-white/55"
               }`}
             />
           ))}

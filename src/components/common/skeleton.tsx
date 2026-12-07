@@ -104,3 +104,54 @@ export function VideoListSkeleton() {
     </div>
   );
 }
+
+export function BannerSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="w-full rounded-[20px] aspect-[16/9] vt88-shimmer shadow-card"
+    />
+  );
+}
+
+export function CategoryStripSkeleton() {
+  return (
+    <div aria-hidden="true" className="grid grid-cols-5 gap-1.5 py-1">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="w-full min-w-0 flex flex-col items-center gap-1.5">
+          <div className="w-full max-w-[58px] aspect-square rounded-[16px] border border-hairline-soft vt88-shimmer" />
+          <div className="h-[14px] w-11 rounded-[4px] vt88-shimmer" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function HomeUtilitiesSkeleton() {
+  return (
+    <div aria-hidden="true" className="grid grid-cols-2 gap-3">
+      <div className="rounded-[20px] p-4 min-h-[144px] bg-surface border border-hairline-soft shadow-card flex flex-col justify-between">
+        <div className="flex items-start justify-between gap-2">
+          <div className="w-10 h-10 rounded-[12px] vt88-shimmer shrink-0" />
+          <div className="h-6 w-14 rounded-full vt88-shimmer shrink-0" />
+        </div>
+        <div className="mt-4 space-y-2">
+          <div className="h-5 w-24 rounded-[8px] vt88-shimmer" />
+          <div className="h-3.5 w-32 rounded-[6px] vt88-shimmer" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        {[0, 1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="bg-surface rounded-[16px] border border-hairline-soft p-2.5 flex flex-col items-center justify-center gap-1.5 shadow-card"
+          >
+            <div className="w-9 h-9 rounded-[12px] vt88-shimmer" />
+            <div className="h-[13px] w-12 rounded-[4px] vt88-shimmer" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
