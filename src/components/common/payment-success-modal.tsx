@@ -55,18 +55,18 @@ export default function PaymentSuccessModal() {
       <div
         aria-hidden
         onClick={handleGoHome}
-        className="absolute inset-0 bg-black/50"
+        className="absolute inset-0 bg-ink/50"
       />
       <div
         role="dialog"
         aria-modal="true"
-        className="relative w-full max-w-[340px] rounded-lg bg-canvas p-lg text-center shadow-card"
+        className="relative w-full max-w-[340px] rounded-[24px] bg-surface border border-hairline-soft p-lg text-center shadow-float"
       >
-        <div className="mx-auto mb-md flex h-16 w-16 items-center justify-center rounded-full bg-brand/10">
-          <TickCircle size={40} variant="Bold" className="text-brand" />
+        <div className="mx-auto mb-md flex h-16 w-16 items-center justify-center rounded-full bg-success-bg">
+          <TickCircle size={38} variant="Bold" className="text-success-text" />
         </div>
 
-        <h2 className="text-[20px] leading-[1.25] font-bold text-ink">
+        <h2 className="text-[20px] leading-[1.3] font-bold text-ink">
           {isImei ? "Thanh toán & kích hoạt thành công" : "Thanh toán thành công"}
         </h2>
 
@@ -86,13 +86,9 @@ export default function PaymentSuccessModal() {
             Về trang chủ
           </Button>
           {notice.orderId && (
-            <button
-              type="button"
-              onClick={handleViewOrder}
-              className="w-full py-xs text-[14px] font-medium text-muted active:text-ink"
-            >
+            <Button variant="ghost" size="sm" fullWidth onClick={handleViewOrder}>
               Xem chi tiết đơn hàng
-            </button>
+            </Button>
           )}
         </div>
       </div>

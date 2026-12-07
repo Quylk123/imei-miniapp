@@ -6,24 +6,8 @@ import { useNavigate } from "zmp-ui";
 import { routes, type HeaderConfig } from "@/routes";
 import { pageHeaderOverrideAtom } from "@/state/atoms";
 
-// Zalo Mini App render nút native "..." × cố định ở góc trên phải.
-// Header phải:
-//   - Đủ cao để màu nền bao kín vùng nút (tránh nửa trên / nửa dưới khác màu).
-//   - Chừa khoảng padding-right để title/right slot không đụng nút native.
-// app-config.json textColor.light="black" → icon native là đen, nên header nền
-// trắng/sáng cho contrast tốt. Tránh fill màu đậm (vd Brand Blue) vì icon đen sẽ
-// chìm vào nền đậm → trông xấu.
-const ZALO_ACTION_RESERVED = 96; // ~80–88px nút action + 8–12px gap
-// Phải đủ cao để nền header bao trọn vùng nút native Zalo (Mini App Control
-// "..." ×). Nếu thấp hơn 64px, nút native sẽ lú ra ngoài nền → header trông
-// vỡ nửa trên/dưới.
+const ZALO_ACTION_RESERVED = 96;
 const HEADER_MIN_HEIGHT = 64;
-// Trên Android Zalo Mini App với app-config.statusBar="transparent",
-// env(safe-area-inset-top) trả về 0 (status bar overlay trên content nhưng
-// browser không expose inset). Fallback 32px = chiều cao status bar tối thiểu
-// đảm bảo title/back button không bị "1:47" / signal / battery đè lên. Trên
-// iOS có notch, env() trả ~47px nên max() vẫn ưu tiên giá trị thực.
-// Cách này khớp với pattern zmp-ui (zaui.css dùng safe-area-inset-top + 32px).
 const SAFE_TOP = "max(env(safe-area-inset-top), 32px)";
 
 const matchHeader = (pathname: string): HeaderConfig | null => {
@@ -44,10 +28,26 @@ export default function AppHeader() {
   const showBack = config.back ?? true;
   const title = override.title ?? config.title;
   const right = override.right;
-  // zmp-ui useNavigate đồng bộ với ZMPRouter + AnimationRoutes (back direction).
-  // Nếu route định nghĩa backPath cố định → dùng nó để đảm bảo back luôn về
-  // đúng trang bất kể user đến từ luồng nào (deep link, scan QR, activate…).
-  const onBack = () => (config.backPath ? navigate(config.backPath) : navigate(-1));
+  const onBack = () => {
+    if (config.backPath) {
+      navigate(config.backPath, {
+        replace: true,
+        animate: true,
+        direction: "backward",
+      });
+      return;
+    }
+    const historyIdx = typeof window !== "undefined" ? window.history.state?.idx : 0;
+    if (typeof historyIdx === "number" && historyIdx > 0) {
+      navigate(-1);
+    } else {
+      navigate(config.fallbackBackPath ?? "/", {
+        replace: true,
+        animate: true,
+        direction: "backward",
+      });
+    }
+  };
 
   if (config.variant === "transparent") {
     return (
@@ -62,9 +62,9 @@ export default function AppHeader() {
           <button
             onClick={onBack}
             aria-label="Quay lại"
-            className="w-10 h-10 rounded-full bg-canvas/95 backdrop-blur flex items-center justify-center shadow-card active:bg-surface-strong"
+            className="w-10 h-10 rounded-full bg-surface/95 backdrop-blur border border-hairline-soft flex items-center justify-center text-ink shadow-float active:bg-surface-subtle"
           >
-            <ArrowLeft2 size={22} variant="Linear" />
+            <ArrowLeft2 size={20} variant="Linear" />
           </button>
         ) : (
           <div className="w-10 h-10" />
@@ -74,11 +74,15 @@ export default function AppHeader() {
     );
   }
 
-  // variant: "default" — light header: nền canvas (trắng), text ink, hairline
-  // bottom border. Phù hợp design (whitespace + Brand Blue chỉ cho accent).
+  const isBrand = config.variant === "brand";
+
   return (
     <header
-      className="sticky top-0 z-30 bg-canvas text-ink border-b border-hairline-soft"
+      className={`relative shrink-0 z-30 ${
+        isBrand
+          ? "bg-brand-strong text-white"
+          : "bg-surface text-ink border-b border-hairline-soft"
+      }`}
       style={{ paddingTop: SAFE_TOP }}
     >
       <div
@@ -93,12 +97,20 @@ export default function AppHeader() {
           <button
             onClick={onBack}
             aria-label="Quay lại"
-            className="w-11 h-11 flex items-center justify-center rounded-full text-ink active:bg-surface-strong transition-colors shrink-0"
+            className={`w-11 h-11 flex items-center justify-center rounded-full transition-colors shrink-0 ${
+              isBrand
+                ? "text-white active:bg-white/15"
+                : "text-ink active:bg-surface-subtle"
+            }`}
           >
-            <ArrowLeft2 size={24} variant="Linear" />
+            <ArrowLeft2 size={22} variant="Linear" />
           </button>
         )}
-        <div className="flex-1 text-[16px] leading-[1.25] font-semibold text-ink truncate">
+        <div
+          className={`flex-1 text-[17px] leading-[1.3] font-bold truncate ${
+            isBrand ? "text-white" : "text-ink"
+          }`}
+        >
           {title}
         </div>
         {right}

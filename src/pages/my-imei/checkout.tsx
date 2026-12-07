@@ -1,4 +1,4 @@
-import { Box1, InfoCircle, Simcard1 } from "iconsax-react";
+import { InfoCircle, Simcard1 } from "iconsax-react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -47,7 +47,6 @@ export default function ImeiCheckoutPage() {
   const pkg = target?.pkg;
   const isFree = target?.mode === "free";
 
-  // Guards: chờ bootstrap/catalog/data xong mới điều hướng nếu thiếu auth hoặc IMEI
   useEffect(() => {
     if (isAuthPending || isCatalogLoading || isDataLoading) return;
     if (!customer || !imei) {
@@ -55,7 +54,6 @@ export default function ImeiCheckoutPage() {
     }
   }, [isAuthPending, isCatalogLoading, isDataLoading, customer, imei, navigate]);
 
-  // Đồng bộ tiêu đề header cho gói miễn phí theo thiết kế Figma
   useEffect(() => {
     if (isFree) {
       setHeaderOverride({ title: "Kích hoạt gói miễn phí" });
@@ -65,7 +63,6 @@ export default function ImeiCheckoutPage() {
     return () => setHeaderOverride({});
   }, [isFree, setHeaderOverride]);
 
-  // Lắng nghe PaymentDone/PaymentClose từ Zalo Checkout SDK
   useEffect(() => {
     if (!customer) return;
     const finishSuccess = async (orderId: number) => {
@@ -121,8 +118,10 @@ export default function ImeiCheckoutPage() {
 
   if (isAuthPending || isCatalogLoading || (isDataLoading && !imei)) {
     return (
-      <Page>
-        <div className="px-base py-xxl text-center text-muted">Đang tải thông tin gói cước...</div>
+      <Page noBottomNavSpace>
+        <div className="px-base py-xxl text-center text-[14px] text-muted">
+          Đang tải thông tin gói cước...
+        </div>
       </Page>
     );
   }
@@ -131,17 +130,21 @@ export default function ImeiCheckoutPage() {
 
   if (!pkg) {
     return (
-      <Page>
-        <div className="px-base py-xxl text-center space-y-md">
-          <div className="text-[18px] font-semibold text-ink">SIM chưa có gói cước khả dụng</div>
+      <Page noBottomNavSpace>
+        <div className="px-base py-xxl text-center space-y-4">
+          <div className="text-[18px] font-bold text-ink">SIM chưa có gói cước khả dụng</div>
           <p className="text-[14px] text-muted">
             SIM {displayImei(imei.imei_number)} hiện chưa có gói cước phù hợp để kích hoạt hoặc gia hạn.
           </p>
-          <div className="space-y-sm pt-sm">
+          <div className="space-y-2 pt-2">
             <Button fullWidth onClick={openSupportChat}>
               Liên hệ hỗ trợ
             </Button>
-            <Button fullWidth variant="ghost" onClick={() => navigate(`/my-imei/${imei.id}`, { replace: true })}>
+            <Button
+              fullWidth
+              variant="ghost"
+              onClick={() => navigate(`/my-imei/${imei.id}`, { replace: true })}
+            >
               Quay lại
             </Button>
           </div>
@@ -182,16 +185,19 @@ export default function ImeiCheckoutPage() {
   };
 
   return (
-    <Page>
-      <div className="space-y-lg pb-[calc(112px+env(safe-area-inset-bottom))]">
+    <Page noBottomNavSpace>
+      <div className="space-y-4 pb-[calc(112px+env(safe-area-inset-bottom))]">
         {/* Gói cước + IMEI + Hạn sử dụng mới */}
-        <Section icon={<Box1 size={18} variant="Linear" />} title="Gói cước">
-          <div className="flex items-start justify-between gap-md">
+        <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card">
+          <h2 className="text-[15px] font-bold text-ink mb-3">Gói cước</h2>
+
+          <div className="flex items-center gap-3 pb-3.5 border-b border-hairline-soft">
+            <span className="w-10 h-10 rounded-[12px] bg-brand-soft text-brand flex items-center justify-center shrink-0">
+              <Simcard1 size={20} variant="Linear" />
+            </span>
             <div className="flex-1 min-w-0">
-              <div className="text-[16px] leading-[1.25] font-semibold text-ink">
-                {pkg.name}
-              </div>
-              <div className="text-[13px] leading-[1.23] text-muted mt-xxs">
+              <div className="text-[15px] font-bold text-ink">{pkg.name}</div>
+              <div className="text-[12px] text-muted mt-0.5">
                 {pkg.duration_days === 0
                   ? pkg.type === "fixed_expiry"
                     ? "Hạn sử dụng cố định"
@@ -202,107 +208,73 @@ export default function ImeiCheckoutPage() {
             </div>
           </div>
 
-          <div className="mt-md pt-md border-t border-hairline-soft space-y-xs text-[14px] leading-[1.43]">
-            <Row
-              label="Mã IMEI"
-              value={displayImei(imei.imei_number)}
-              mono
-            />
+          <div className="mt-3 space-y-2 text-[14px] leading-[1.4]">
+            <Row label="Mã IMEI" value={displayImei(imei.imei_number)} mono strong />
             {!isFree && (
               <Row label="Giá gói cước" value={formatVND(pkg.price)} strong />
             )}
             <Row label="Hạn sử dụng mới" value={expiryPreview.inlineText} strong />
           </div>
-        </Section>
+        </section>
 
         {/* Tóm tắt */}
-        <Section icon={<Simcard1 size={18} variant="Linear" />} title="Tóm tắt">
-          <div className="space-y-xs text-[14px] leading-[1.43]">
-            <Row label={isFree ? "Gói cước" : "Giá gói cước"} value={isFree ? "Miễn phí" : formatVND(pkg.price)} />
-            <Row label="Thuế & phí" value={formatVND(0)} />
+        <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card">
+          <h2 className="text-[15px] font-bold text-ink mb-3">Tóm tắt</h2>
+          <div className="space-y-2 text-[14px] leading-[1.4]">
+            <Row
+              label={isFree ? "Gói cước" : "Giá gói cước"}
+              value={isFree ? "Miễn phí" : formatVND(pkg.price)}
+              strong
+            />
+            <Row label="Thuế & phí" value={formatVND(0)} strong />
           </div>
-          <div className="mt-sm pt-sm border-t border-hairline-soft flex items-center justify-between">
-            <span className="text-[16px] font-semibold text-ink">Tổng cộng</span>
-            <span className="text-[20px] leading-[1.2] font-bold text-ink tracking-[-0.18px]">
+          <div className="mt-3 pt-3 border-t border-hairline-soft flex items-center justify-between">
+            <span className="text-[15px] font-bold text-ink">Tổng cộng</span>
+            <span className="text-[18px] font-bold text-ink tabular-nums">
               {isFree ? "0 ₫" : formatVND(pkg.price)}
             </span>
           </div>
-        </Section>
+        </section>
 
         {isFree ? (
-          <div className="rounded-md bg-brand/5 border border-brand/20 p-base flex items-center gap-sm text-[13px] leading-[1.43] text-ink">
-            <InfoCircle size={18} variant="Linear" className="text-brand shrink-0" />
+          <div className="rounded-[14px] bg-info-bg p-3.5 flex items-center gap-2.5 text-[13px] leading-[1.45] text-info-text">
+            <InfoCircle size={18} variant="Linear" className="shrink-0" />
             <span>Gói miễn phí chỉ áp dụng một lần cho mỗi IMEI.</span>
           </div>
         ) : (
-          <p className="text-[13px] leading-[1.23] text-muted px-xs">
-            Bằng việc thanh toán, bạn đồng ý với điều khoản dịch vụ và chính sách
-            gia hạn gói cước.
+          <p className="text-[12px] leading-[1.5] text-muted px-1">
+            Bằng việc thanh toán, bạn đồng ý với điều khoản dịch vụ và chính sách gia hạn gói cước.
           </p>
         )}
 
         {error && (
-          <div className="mx-xs px-base py-sm rounded-md bg-danger/10 text-danger text-[14px] leading-[1.43]">
+          <div className="px-4 py-3 rounded-[14px] bg-danger-bg text-danger-text text-[13px] leading-[1.45]">
             {error}
           </div>
         )}
       </div>
 
       {/* Sticky CTA */}
-      <div className="fixed bottom-0 inset-x-0 bg-canvas border-t border-hairline px-base pt-md pb-[calc(12px+env(safe-area-inset-bottom))] z-30">
+      <div className="fixed bottom-0 inset-x-0 bg-surface border-t border-hairline-soft px-base pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] z-30">
         {isFree ? (
           <Button fullWidth onClick={onPay} disabled={submitting}>
-            {submitting ? (
-              <span className="flex items-center gap-sm justify-center">
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Đang xử lý...
-              </span>
-            ) : (
-              "Kích hoạt ngay"
-            )}
+            {submitting ? "Đang xử lý..." : "Kích hoạt ngay"}
           </Button>
         ) : (
-          <div className="flex items-center gap-md">
-            <div className="flex-1">
-              <div className="text-[12px] leading-[1.18] text-muted">Thanh toán</div>
-              <div className="text-[18px] leading-[1.25] font-bold text-ink">
+          <div className="flex items-center gap-4">
+            <div className="flex-1 min-w-0">
+              <div className="text-[12px] text-muted">Thanh toán</div>
+              <div className="text-[20px] leading-[1.2] font-bold text-ink tabular-nums">
                 {formatVND(pkg.price)}
               </div>
             </div>
-            <Button onClick={onPay} disabled={submitting} className="flex-[1.4]">
-              {submitting ? (
-                <span className="flex items-center gap-sm justify-center">
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Đang xử lý...
-                </span>
-              ) : (
-                "Thanh toán"
-              )}
+            <Button onClick={onPay} disabled={submitting} className="flex-[1.3]">
+              {submitting ? "Đang xử lý..." : "Thanh toán"}
             </Button>
           </div>
         )}
       </div>
     </Page>
-  );
-}
-
-function Section({
-  icon,
-  title,
-  children,
-}: {
-  icon?: React.ReactNode;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="rounded-md border border-hairline p-base">
-      <div className="flex items-center gap-sm text-ink mb-sm">
-        {icon}
-        <h2 className="text-[16px] leading-[1.25] font-semibold">{title}</h2>
-      </div>
-      {children}
-    </section>
   );
 }
 
@@ -321,7 +293,9 @@ function Row({
     <div className="flex items-center justify-between gap-md">
       <span className="text-muted shrink-0">{label}</span>
       <span
-        className={`text-right ${strong ? "font-semibold text-ink" : "text-ink"} ${mono ? "font-mono" : ""}`}
+        className={`text-right tabular-nums ${
+          strong ? "font-bold text-ink" : "text-ink"
+        } ${mono ? "font-mono" : ""}`}
       >
         {value}
       </span>

@@ -1,19 +1,10 @@
-// Trang tiếp nhận khi user quay lại MiniApp từ trang thanh toán bên ngoài
-// (đặc biệt VNPay/MoMo browser flow). Path này khớp Redirect Path đã khai báo
-// trên Zalo Mini App Studio: /order-success
-//
-// Flow:
-//  1. Parse query params do Checkout SDK gắn vào URL
-//  2. Gọi Payment.checkTransaction để xác thực + lấy zmpOrderId
-//  3. Tra orders.zmp_order_id → orders.id (merchant) → điều hướng
-//  4. Nếu webhook chậm hơn, vẫn navigate sang success — webhook sẽ update sau
-
+import { Clock, CloseCircle, InfoCircle } from "iconsax-react";
 import { useSetAtom } from "jotai";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Payment } from "zmp-sdk/apis";
 
-import Page from "@/components/ui/page";
+import Button from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { pollOrderPaid } from "@/services/payment";
 import { clearCartAtom, paymentSuccessNoticeAtom } from "@/state/atoms";
@@ -60,7 +51,6 @@ export default function OrderRedirectPage() {
         const code = result?.resultCode as number | undefined;
 
         if (code === 1 && zmpOrderId) {
-          // Tra merchant orderId + kind từ DB
           const { data: order } = await supabase
             .from("orders")
             .select("id, kind")
@@ -72,7 +62,10 @@ export default function OrderRedirectPage() {
 
         if (code === 0) {
           setPhase("pending");
-          setMessage(result?.msg ?? "Giao dịch đang chờ xử lý.");
+          setMessage(
+            result?.msg ??
+              "Hệ thống sẽ cập nhật trạng thái trong Đơn hàng sau khi có kết quả xác nhận.",
+          );
           if (zmpOrderId) {
             stopPolling = pollOrderPaid({ zmpOrderId }, (order) => {
               completeAndGoHome(order);
@@ -82,11 +75,17 @@ export default function OrderRedirectPage() {
         }
 
         setPhase("fail");
-        setMessage(result?.msg ?? "Thanh toán không thành công.");
+        setMessage(
+          result?.msg ??
+            "Không xác thực được giao dịch. Bạn có thể quay lại và thử thanh toán sau.",
+        );
       } catch (err: any) {
         if (cancelled) return;
         setPhase("fail");
-        setMessage(err?.message ?? "Không xác thực được giao dịch.");
+        setMessage(
+          err?.message ??
+            "Không xác thực được giao dịch. Bạn có thể quay lại và thử thanh toán sau.",
+        );
       }
     })();
 
@@ -97,42 +96,64 @@ export default function OrderRedirectPage() {
   }, [navigate, location.search, setPaymentSuccess, clearCart]);
 
   return (
-    <Page>
-      <div className="pt-section flex flex-col items-center text-center px-base">
+    <div className="min-h-screen bg-canvas flex flex-col">
+      <div className="flex-1 flex flex-col items-center justify-center px-base text-center">
         {phase === "checking" && (
-          <>
-            <div className="w-12 h-12 border-4 border-hairline border-t-brand rounded-full animate-spin mb-base" />
-            <div className="text-[20px] font-semibold text-ink">Đang xác thực giao dịch...</div>
-            <p className="text-[14px] text-muted mt-sm max-w-[280px]">
+          <div className="w-full max-w-[340px] space-y-4">
+            <div className="w-16 h-16 rounded-full bg-brand-soft text-brand flex items-center justify-center mx-auto">
+              <Clock size={30} variant="Linear" />
+            </div>
+            <h1 className="text-[24px] leading-[1.25] font-bold text-ink">
+              Đang xác thực giao dịch...
+            </h1>
+            <p className="text-[13px] leading-[1.5] text-muted">
               Vui lòng không đóng ứng dụng trong khi hệ thống xác nhận thanh toán.
             </p>
-          </>
+            <div className="rounded-[14px] bg-info-bg p-3.5 flex items-center gap-2.5 text-[13px] text-info-text text-left">
+              <InfoCircle size={18} variant="Linear" className="shrink-0" />
+              <span>Hệ thống đang kiểm tra kết quả thanh toán.</span>
+            </div>
+          </div>
         )}
+
         {phase === "pending" && (
-          <>
-            <div className="text-[20px] font-semibold text-ink">Giao dịch đang xử lý</div>
-            <p className="text-[14px] text-muted mt-sm max-w-[280px]">{message}</p>
-            <button
-              onClick={() => navigate("/orders", { replace: true })}
-              className="mt-lg text-brand underline"
-            >
-              Xem danh sách đơn hàng
-            </button>
-          </>
+          <div className="w-full max-w-[340px] space-y-4">
+            <div className="w-16 h-16 rounded-full bg-warning-bg text-accent flex items-center justify-center mx-auto">
+              <Clock size={30} variant="Linear" />
+            </div>
+            <h1 className="text-[24px] leading-[1.25] font-bold text-ink">
+              Giao dịch đang xử lý
+            </h1>
+            <p className="text-[13px] leading-[1.5] text-muted">{message}</p>
+          </div>
         )}
+
         {phase === "fail" && (
-          <>
-            <div className="text-[20px] font-semibold text-danger">Thanh toán thất bại</div>
-            <p className="text-[14px] text-muted mt-sm max-w-[280px]">{message}</p>
-            <button
-              onClick={() => navigate("/", { replace: true })}
-              className="mt-lg text-brand underline"
-            >
-              Về trang chủ
-            </button>
-          </>
+          <div className="w-full max-w-[340px] space-y-4">
+            <div className="w-16 h-16 rounded-full bg-danger-bg text-danger-text flex items-center justify-center mx-auto">
+              <CloseCircle size={30} variant="Linear" />
+            </div>
+            <h1 className="text-[24px] leading-[1.25] font-bold text-ink">
+              Thanh toán thất bại
+            </h1>
+            <p className="text-[13px] leading-[1.5] text-muted">{message}</p>
+          </div>
         )}
       </div>
-    </Page>
+
+      {phase !== "checking" && (
+        <div className="bg-surface border-t border-hairline-soft px-base pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
+          {phase === "pending" ? (
+            <Button fullWidth onClick={() => navigate("/orders", { replace: true })}>
+              Xem danh sách đơn hàng
+            </Button>
+          ) : (
+            <Button fullWidth onClick={() => navigate("/", { replace: true })}>
+              Về trang chủ
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

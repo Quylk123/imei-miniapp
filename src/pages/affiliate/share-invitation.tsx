@@ -1,21 +1,21 @@
-import { Bag2, DocumentDownload, Mobile, Share, TickCircle } from "iconsax-react";
+import { DocumentDownload, ExportSquare } from "iconsax-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 
+import ReferralSteps from "@/components/affiliate/referral-steps";
 import Button from "@/components/ui/button";
 import Sheet from "@/components/ui/sheet";
 import { isZaloMiniApp } from "@/lib/auth-storage";
 import { copyText } from "@/lib/clipboard";
 import { getMiniAppId } from "@/lib/qr";
 
-const steps = [
-  { Icon: Share, label: "Chia sẻ link hoặc mã QR" },
-  { Icon: Mobile, label: "Bạn bè mở Mini App" },
-  { Icon: Bag2, label: "Bạn bè mua sản phẩm" },
-  { Icon: TickCircle, label: "Ghi nhận khi đơn đã giao" },
-];
-
-export default function ShareInvitation({ phone }: { phone?: string }) {
+export default function ShareInvitation({
+  phone,
+  buttonLabel = "Chia sẻ để kiếm tiền",
+}: {
+  phone?: string;
+  buttonLabel?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showManualLink, setShowManualLink] = useState(false);
@@ -85,44 +85,44 @@ export default function ShareInvitation({ phone }: { phone?: string }) {
   return (
     <>
       <Button
-        type="button" fullWidth aria-haspopup="dialog" aria-expanded={open}
-        onClick={openSheet} className="!rounded-xl !bg-[#0754bf] !font-semibold"
+        type="button"
+        fullWidth
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        leftIcon={<ExportSquare size={18} variant="Linear" aria-hidden="true" />}
+        onClick={openSheet}
+        className="!rounded-2xl !bg-[#0754bf] !font-semibold"
       >
-        Chia sẻ giới thiệu
+        {buttonLabel}
       </Button>
       <Sheet open={open} onClose={() => setOpen(false)}>
         <div className="mx-auto max-w-md space-y-3 px-4 pb-[env(safe-area-inset-bottom)] text-center">
-          <h2 className="text-base font-semibold text-[#102747]">Cách tham gia</h2>
-          <ol className="grid grid-cols-4 gap-2">
-            {steps.map(({ Icon, label }) => (
-              <li key={label} className="text-xs leading-4 text-[#53647c]">
-                <span className="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-[#e7f2ff] text-[#0754bf]">
-                  <Icon size={20} variant="Linear" aria-hidden="true" />
-                </span>
-                {label}
-              </li>
-            ))}
-          </ol>
+          <h2 className="vt88-sheet-fade-up text-base font-semibold text-[#102747]">Cách tham gia</h2>
+          <ReferralSteps animated />
           {link ? (
             <>
-              <div className="mx-auto flex h-48 w-48 items-center justify-center rounded-2xl bg-[#e7f2ff] p-2">
-                {qrImage ? (
-                  <img src={qrImage} alt="Mã QR giới thiệu Viễn Thông 88" width={176} height={176} className="rounded-xl" />
-                ) : (
-                  <p className="text-sm text-[#53647c]" role="status">
-                    {currentQr ? "Chưa tạo được mã QR." : "Đang tạo mã QR…"}
-                  </p>
-                )}
+              <div className="vt88-qr-pop mx-auto inline-flex p-[3px] rounded-[20px] bg-gradient-to-br from-brand to-brand-sky shadow-card">
+                <div className="flex h-48 w-48 items-center justify-center rounded-[17px] bg-surface p-2">
+                  {qrImage ? (
+                    <img src={qrImage} alt="Mã QR giới thiệu Viễn Thông 88" width={176} height={176} className="vt88-qr-img-in rounded-xl" />
+                  ) : (
+                    <p className="text-sm text-[#53647c]" role="status">
+                      {currentQr ? "Chưa tạo được mã QR." : "Đang tạo mã QR…"}
+                    </p>
+                  )}
+                </div>
               </div>
               {qrImage && (
-                <button
-                  type="button" onClick={() => void saveQr()} aria-label="Lưu mã QR"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#e7f2ff] text-[#0754bf]"
-                >
-                  <DocumentDownload size={20} variant="Linear" aria-hidden="true" />
-                </button>
+                <div style={{ animationDelay: "180ms" }} className="vt88-sheet-fade-up">
+                  <button
+                    type="button" onClick={() => void saveQr()} aria-label="Lưu mã QR"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#e7f2ff] text-[#0754bf]"
+                  >
+                    <DocumentDownload size={20} variant="Linear" aria-hidden="true" />
+                  </button>
+                </div>
               )}
-              <div className="grid grid-cols-2 gap-2">
+              <div style={{ animationDelay: "180ms" }} className="vt88-sheet-fade-up grid grid-cols-2 gap-2">
                 <Button type="button" onClick={() => void share()} className="!rounded-xl !bg-[#0754bf] !px-2 !text-sm">
                   Chia sẻ qua Zalo
                 </Button>
@@ -142,7 +142,7 @@ export default function ShareInvitation({ phone }: { phone?: string }) {
               )}
             </>
           ) : (
-            <p className="text-sm text-[#53647c]" role="status">
+            <p className="vt88-sheet-fade-up text-sm text-[#53647c]" role="status">
               {phone ? "Chưa tạo được link giới thiệu. Vui lòng thử lại." : "Cần liên kết số điện thoại Zalo để chia sẻ link."}
             </p>
           )}

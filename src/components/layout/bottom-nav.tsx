@@ -36,7 +36,6 @@ const matchTab = (pathname: string): string => {
   return "";
 };
 
-/** Chỉ hiện BottomNav ở 5 trang tab chính. */
 const isTabRoute = (pathname: string) =>
   ["/", "/my-imei", "/cart", "/orders", "/account"].includes(pathname);
 
@@ -52,7 +51,7 @@ export default function BottomNav() {
 
   return (
     <nav
-      className="fixed bottom-0 inset-x-0 z-40 bg-canvas border-t border-hairline pb-[env(safe-area-inset-bottom)]"
+      className="fixed bottom-0 inset-x-0 z-40 bg-surface border-t border-hairline-soft pb-[env(safe-area-inset-bottom)]"
       role="navigation"
       aria-label="Điều hướng chính"
     >
@@ -77,19 +76,27 @@ export default function BottomNav() {
               <button
                 onClick={onTap}
                 aria-current={isActive ? "page" : undefined}
-                className={`w-full h-full flex flex-col items-center justify-center gap-[2px] ${
+                className={`w-full h-full flex flex-col items-center justify-center gap-[3px] transition-colors ${
                   isActive ? "text-brand" : "text-muted"
                 }`}
               >
-                <span className="relative inline-flex">
-                  <TabIcon size={22} variant={isActive ? "Bold" : "Linear"} />
+                <span
+                  className={`relative w-14 h-8 rounded-full flex items-center justify-center transition-colors ${
+                    isActive ? "bg-brand-soft" : "bg-transparent"
+                  }`}
+                >
+                  <TabIcon size={20} variant="Linear" />
                   {tab.key === "cart" && cartCount > 0 && (
-                    <span className="absolute -top-1 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-white text-[10px] leading-[18px] text-center font-semibold">
+                    <span className="absolute top-0.5 right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-accent text-white text-[10px] leading-4 text-center font-bold">
                       {cartCount > 9 ? "9+" : cartCount}
                     </span>
                   )}
                 </span>
-                <span className="text-[11px] leading-[1.18] font-semibold">
+                <span
+                  className={`text-[11px] leading-[1.2] ${
+                    isActive ? "font-semibold text-brand" : "font-medium text-muted"
+                  }`}
+                >
                   {tab.label}
                 </span>
               </button>

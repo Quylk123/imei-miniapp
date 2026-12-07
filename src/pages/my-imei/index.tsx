@@ -1,20 +1,30 @@
-import { ArrowRight2, Scan, Simcard1 } from "iconsax-react";
+import { Scan, SearchNormal1, Simcard1 } from "iconsax-react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import AuthPage from "@/pages/auth";
 import EmptyState from "@/components/common/empty-state";
+import { ImeiCardSkeleton } from "@/components/common/skeleton";
+import SearchPill, { SearchOverlay } from "@/components/home/search-pill";
 import ImeiCard from "@/components/imei/imei-card";
 import PageHero from "@/components/layout/page-hero";
 import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
 import { fetchMyTransferRequests, type MyTransferRequest } from "@/data/supabase";
-import { displayImei, formatRelative } from "@/lib/format";
-import { authInitializedAtom, authLoadingAtom, authBootstrapErrorAtom, customerDataLoadingAtom, myImeisErrorAtom, customerAtom, myImeisAtom, refreshCustomerDataAtom } from "@/state/atoms";
+import { daysUntil, displayImei, formatRelative } from "@/lib/format";
+import AuthPage from "@/pages/auth";
+import {
+  authBootstrapErrorAtom,
+  authInitializedAtom,
+  authLoadingAtom,
+  customerAtom,
+  customerDataLoadingAtom,
+  myImeisAtom,
+  myImeisErrorAtom,
+  refreshCustomerDataAtom,
+} from "@/state/atoms";
 import type { IMEI, IMEIStatus } from "@/types";
 
-// Thứ tự nhóm trạng thái: chưa kích hoạt → hết hạn → còn hạn → hủy.
 const STATUS_RANK: Record<IMEIStatus, number> = {
   new: 0,
   sold: 0,
@@ -33,11 +43,20 @@ const compareImeis = (a: IMEI, b: IMEI) => {
   const ra = STATUS_RANK[a.status] ?? 99;
   const rb = STATUS_RANK[b.status] ?? 99;
   if (ra !== rb) return ra - rb;
-  // Tiebreaker trong cùng nhóm
-  if (ra === 2) return expiryTime(a) - expiryTime(b); // còn hạn: sắp hết trước
-  if (ra === 1) return expiryTime(b) - expiryTime(a); // hết hạn: mới hết trước
-  return createdTime(b) - createdTime(a);             // còn lại: mới tạo trước
+  if (ra === 2) return expiryTime(a) - expiryTime(b);
+  if (ra === 1) return expiryTime(b) - expiryTime(a);
+  return createdTime(b) - createdTime(a);
 };
+
+const needsRenewal = (imei: IMEI) => {
+  if (imei.status === "pending_activation" || imei.status === "locked") return true;
+  if (imei.status === "activated" && imei.expiry_date) {
+    return daysUntil(imei.expiry_date) <= 30;
+  }
+  return false;
+};
+
+type FilterTab = "all" | "renew" | "active" | "transfer";
 
 export default function MyImeiPage() {
   const navigate = useNavigate();
@@ -51,13 +70,36 @@ export default function MyImeiPage() {
   const dataLoading = useAtomValue(customerDataLoadingAtom);
   const dataError = useAtomValue(myImeisErrorAtom);
 
+  const [tab, setTab] = useState<FilterTab>("all");
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [transferRequests, setTransferRequests] = useState<MyTransferRequest[]>([]);
-  const visibleImeis = useMemo(() => imeis.filter((imei) => imei.status !== "recalled"), [imeis]);
+
+  const visibleImeis = useMemo(
+    () => imeis.filter((imei) => imei.status !== "recalled"),
+    [imeis],
+  );
+
+  const renewImeis = useMemo(
+    () => visibleImeis.filter(needsRenewal).sort(compareImeis),
+    [visibleImeis],
+  );
+  const activeImeis = useMemo(
+    () => visibleImeis.filter((i) => !needsRenewal(i)).sort(compareImeis),
+    [visibleImeis],
+  );
+
   const query = search.replace(/\s+/g, "").toUpperCase();
-  const sortedImeis = useMemo(() => visibleImeis
-    .filter((imei) => imei.imei_number.toUpperCase().includes(query))
-    .sort(compareImeis), [visibleImeis, query]);
+  const displayedImeis = useMemo(() => {
+    const base =
+      tab === "renew"
+        ? renewImeis
+        : tab === "active"
+          ? activeImeis
+          : [...visibleImeis].sort(compareImeis);
+    if (!query) return base;
+    return base.filter((imei) => imei.imei_number.toUpperCase().includes(query));
+  }, [tab, renewImeis, activeImeis, visibleImeis, query]);
 
   const visibleTransferRequests = useMemo(() => {
     const fourteenDaysMs = 14 * 86400000;
@@ -72,7 +114,6 @@ export default function MyImeiPage() {
     });
   }, [transferRequests]);
 
-  // Refresh mỗi khi user navigate vào trang này
   useEffect(() => {
     if (!authInitialized || authLoading || !customer) return;
     void refresh();
@@ -92,105 +133,136 @@ export default function MyImeiPage() {
   if (!authInitialized) {
     return (
       <Page hero={<PageHero title="SIM của tôi" subtitle="Đang tải thông tin" />}>
-        <p role="status" className="py-lg text-center text-muted">Đang khôi phục phiên đăng nhập…</p>
+        <p role="status" className="py-lg text-center text-muted">
+          Đang khôi phục phiên đăng nhập…
+        </p>
       </Page>
     );
   }
 
   if (!customer || bootstrapError) {
-    return <AuthPage embedded reason="Đăng nhập để xem và gia hạn SIM của bạn. Vui lòng dùng số điện thoại Zalo đã mua SIM để tìm lại SIM cũ." />;
+    return (
+      <AuthPage
+        embedded
+        reason="Đăng nhập để xem và gia hạn SIM của bạn. Vui lòng dùng số điện thoại Zalo đã mua SIM để tìm lại SIM cũ."
+      />
+    );
   }
+
+  const filterTabs: { key: FilterTab; label: string }[] = [
+    { key: "all", label: `Tất cả (${visibleImeis.length})` },
+    { key: "renew", label: `Cần gia hạn (${renewImeis.length})` },
+    { key: "active", label: `Đang hoạt động (${activeImeis.length})` },
+    { key: "transfer", label: `Đổi chủ (${visibleTransferRequests.length})` },
+  ];
 
   return (
     <Page
       hero={
         <PageHero
           title="SIM của tôi"
-          subtitle={dataError ? "Chưa tải được danh sách SIM" : dataLoading && visibleImeis.length === 0 ? "Đang tải thông tin" : visibleImeis.length > 0 ? `${visibleImeis.length} SIM đã liên kết` : "Chưa có SIM nào"}
+          trailing={
+            visibleImeis.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Tìm SIM theo IMEI"
+                className="w-10 h-10 rounded-full bg-surface border border-hairline-soft flex items-center justify-center text-brand shadow-card active:bg-surface-subtle transition-colors"
+              >
+                <SearchNormal1 size={18} variant="Linear" />
+              </button>
+            ) : undefined
+          }
         />
       }
     >
-      {dataError && <div role="alert" className="my-md text-danger">
-        <p>{dataError}</p>
-        <Button onClick={() => void refresh()} disabled={dataLoading}>Thử tải lại</Button>
-      </div>}
-      {dataLoading && <p role="status" className="py-md text-muted">Đang tải SIM của bạn...</p>}
-      {visibleImeis.length > 0 && (
-        <button
-          onClick={() => navigate("/scan")}
-          className="w-full flex items-center gap-md p-base rounded-md border border-hairline active:bg-surface-soft transition-colors"
+      {dataError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-[16px] bg-danger-bg border border-danger-text/20 p-4 text-danger-text space-y-2"
         >
-          <span className="w-10 h-10 rounded-full bg-brand/10 text-brand flex items-center justify-center shrink-0">
-            <Scan size={20} variant="Linear" />
-          </span>
-          <span className="flex-1 text-left">
-            <span className="block text-[16px] leading-[1.25] font-semibold text-ink">
-              Quét QR liên kết SIM
-            </span>
-            <span className="block text-[13px] leading-[1.23] text-muted mt-xxs">
-              Đặt mã QR vào khung hình
-            </span>
-          </span>
-          <ArrowRight2 size={18} variant="Linear" className="text-muted shrink-0" />
-        </button>
+          <p className="text-[13px] font-medium">{dataError}</p>
+          <Button size="sm" onClick={() => void refresh()} disabled={dataLoading}>
+            Thử tải lại
+          </Button>
+        </div>
       )}
 
-      <div className="mt-lg">
-        {visibleImeis.length > 0 && (
-          <input
-            type="search"
-            aria-label="Tìm SIM theo IMEI"
-            placeholder="Tìm theo số IMEI trên tem"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className="mb-base w-full rounded-md border border-hairline bg-white p-base text-ink"
-          />
-        )}
-        {visibleImeis.length === 0 ? (
-          dataLoading || dataError ? null : (
-          <EmptyState
-            icon={<Simcard1 size={48} variant="Linear" />}
-            title="Chưa có SIM nào"
-            description="Quét QR để liên kết và kích hoạt gói cước."
-            action={
-              <Button
-                onClick={() => navigate("/scan")}
-                leftIcon={<Scan size={18} variant="Linear" />}
-              >
-                Quét QR liên kết
-              </Button>
-            }
-          />
-          )
-        ) : sortedImeis.length === 0 ? (
-          <p role="status" className="py-md text-center text-muted">Không tìm thấy SIM phù hợp.</p>
-        ) : (
-          <div className="space-y-md">
-            {sortedImeis.map((imei) => (
-              <ImeiCard key={imei.id} imei={imei} />
-            ))}
-          </div>
-        )}
-      </div>
+      {dataLoading && visibleImeis.length === 0 && (
+        <div role="status" className="space-y-3">
+          <span className="sr-only">Đang tải SIM của bạn...</span>
+          <ImeiCardSkeleton />
+          <ImeiCardSkeleton />
+          <ImeiCardSkeleton />
+        </div>
+      )}
 
-      {visibleTransferRequests.length > 0 && (
-        <section className="mt-lg space-y-sm">
-          <h2 className="text-[14px] font-semibold text-ink">Yêu cầu đổi chủ</h2>
-          <div className="space-y-xs">
+      {/* Filter pills có gradient mờ mép phải gợi ý vuốt ngang */}
+      {(visibleImeis.length > 0 || visibleTransferRequests.length > 0) && (
+        <div className="relative -mx-base mb-4">
+          <div className="px-base pr-8 overflow-x-auto no-scrollbar">
+            <div className="flex gap-2 min-w-max py-0.5">
+              {filterTabs.map((item) => {
+                const active = tab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setTab(item.key)}
+                    className={`h-9 px-3.5 rounded-full text-[12px] transition-colors whitespace-nowrap border ${
+                      active
+                        ? "bg-brand-soft border-brand text-brand font-bold"
+                        : "bg-surface border-hairline-soft text-body font-semibold"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-canvas to-transparent"
+          />
+        </div>
+      )}
+
+      {/* Thanh tìm kiếm hiện sẵn nếu đang nhập */}
+      {search.trim() !== "" && (
+        <div className="mb-4">
+          <SearchPill
+            value={search}
+            onChange={setSearch}
+            placeholder="Tìm theo số IMEI trên tem..."
+          />
+        </div>
+      )}
+
+      {/* Tab Đổi chủ */}
+      {tab === "transfer" ? (
+        visibleTransferRequests.length === 0 ? (
+          <EmptyState
+            icon={<Simcard1 size={28} variant="Linear" />}
+            title="Chưa có yêu cầu đổi chủ"
+            description="Khi bạn quét QR một SIM đã có chủ và gửi yêu cầu tiếp nhận, trạng thái duyệt sẽ hiển thị tại đây."
+          />
+        ) : (
+          <div className="space-y-3">
             {visibleTransferRequests.map((req) => (
               <div
                 key={req.id}
-                className="rounded-md border border-hairline bg-canvas p-base space-y-xxs"
+                className="rounded-[16px] border border-hairline-soft bg-surface p-4 shadow-card space-y-1.5"
               >
-                <div className="flex items-center justify-between gap-sm">
-                  <span className="font-mono text-[14px] font-semibold text-ink">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[14px] font-bold text-ink">
                     {displayImei(req.imei_number)}
                   </span>
                   <span
-                    className={`px-sm py-xxs rounded-full text-[11px] font-semibold ${
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                       req.status === "pending"
-                        ? "bg-[rgba(245,166,35,0.12)] text-[#7a4f00]"
-                        : "bg-danger/10 text-danger"
+                        ? "bg-warning-bg text-warning-text"
+                        : "bg-danger-bg text-danger-text"
                     }`}
                   >
                     {req.status === "pending" ? "Chờ duyệt" : "Bị từ chối"}
@@ -200,15 +272,63 @@ export default function MyImeiPage() {
                   Gửi {formatRelative(req.created_at)}
                 </div>
                 {req.status === "rejected" && req.review_note && (
-                  <p className="text-[13px] text-danger pt-xxs">
+                  <p className="text-[13px] text-danger-text pt-1">
                     Lý do: {req.review_note}
                   </p>
                 )}
               </div>
             ))}
           </div>
-        </section>
+        )
+      ) : visibleImeis.length === 0 ? (
+        dataLoading || dataError ? null : (
+          <EmptyState
+            icon={<Simcard1 size={30} variant="Linear" />}
+            title="Chưa có SIM nào"
+            description="Quét QR trên thiết bị hoặc thẻ SIM để liên kết và kích hoạt gói cước."
+            action={
+              <Button
+                onClick={() => navigate("/scan")}
+                leftIcon={<Scan size={18} variant="Linear" />}
+              >
+                Quét QR liên kết
+              </Button>
+            }
+          />
+        )
+      ) : displayedImeis.length === 0 ? (
+        <div className="bg-surface rounded-[16px] border border-hairline-soft py-xl px-base text-center text-[14px] text-muted">
+          Không tìm thấy SIM phù hợp.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {displayedImeis.map((imei) => (
+            <ImeiCard key={imei.id} imei={imei} />
+          ))}
+        </div>
       )}
+
+      {/* CTA Liên kết SIM bằng mã QR */}
+      {visibleImeis.length > 0 && (
+        <div className="mt-5">
+          <Button
+            variant="soft"
+            fullWidth
+            leftIcon={<Scan size={18} variant="Linear" />}
+            onClick={() => navigate("/scan")}
+          >
+            Liên kết SIM bằng mã QR
+          </Button>
+        </div>
+      )}
+
+      <SearchOverlay
+        open={searchOpen}
+        value={search}
+        onChange={setSearch}
+        onClose={() => setSearchOpen(false)}
+        placeholder="Tìm theo số IMEI trên tem..."
+      />
     </Page>
   );
 }

@@ -25,7 +25,7 @@ const SECTIONS: Section[] = [
     heading: "3. Chia sẻ thông tin",
     body: [
       "Chúng tôi không bán hay chia sẻ thông tin của bạn với bên thứ ba phục vụ mục đích quảng cáo.",
-      "Thông tin có thể được chia sẻ với đối tác thanh toán (Zalo Pay) và nhà mạng để xử lý dịch vụ SIM của bạn — chỉ ở mức tối thiểu cần thiết.",
+      "Thông tin có thể được chia sẻ với đối tác thanh toán (Zalo Checkout) và nhà mạng để xử lý dịch vụ SIM của bạn — chỉ ở mức tối thiểu cần thiết.",
     ],
   },
   {
@@ -44,48 +44,33 @@ const SECTIONS: Section[] = [
   {
     heading: "6. Liên hệ",
     body: [
-      "Mọi thắc mắc về chính sách bảo mật, vui lòng liên hệ qua Zalo OA hoặc hotline được liệt kê trong mục Hỗ trợ.",
+      "Mọi thắc mắc về chính sách bảo mật, vui lòng liên hệ qua Zalo OA hoặc hotline được liệt kê trong mục Trợ giúp.",
     ],
   },
 ];
 
 export default function PrivacyPage() {
   return (
-    <Page>
-      <div className="space-y-lg pb-lg">
-        <header>
-          <h1 className="text-[22px] leading-[1.18] font-semibold text-ink tracking-[-0.18px]">
-            Chính sách bảo mật
-          </h1>
-          <p className="mt-xxs text-[13px] leading-[1.23] text-muted">
-            Cập nhật lần cuối: {LAST_UPDATED}
-          </p>
-        </header>
-
-        <div className="rounded-md border border-hairline p-base">
-          <p className="text-[14px] leading-[1.5] text-body">
-            Chúng tôi tôn trọng quyền riêng tư của bạn. Tài liệu này mô tả cách
-            chúng tôi thu thập, sử dụng và bảo vệ thông tin cá nhân khi bạn sử
-            dụng ứng dụng.
+    <Page noBottomNavSpace>
+      <div className="space-y-4 pb-6">
+        <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-2">
+          <h1 className="text-[20px] font-bold text-ink">Chính sách bảo mật</h1>
+          <div className="text-[12px] text-muted">Cập nhật lần cuối: {LAST_UPDATED}</div>
+          <p className="text-[13px] leading-[1.55] text-body pt-2 border-t border-hairline-soft">
+            Chúng tôi tôn trọng quyền riêng tư của bạn. Tài liệu này mô tả cách chúng
+            tôi thu thập, sử dụng và bảo vệ thông tin cá nhân khi bạn sử dụng ứng dụng.
           </p>
         </div>
 
-        <div className="space-y-md">
+        <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-4">
           {SECTIONS.map((s) => (
-            <section key={s.heading}>
-              <h2 className="text-[15px] leading-[1.33] font-semibold text-ink">
-                {s.heading}
-              </h2>
-              <div className="mt-xs space-y-xs">
-                {s.body.map((p, i) => (
-                  <p
-                    key={i}
-                    className="text-[14px] leading-[1.5] text-body"
-                  >
-                    {p}
-                  </p>
-                ))}
-              </div>
+            <section key={s.heading} className="space-y-1.5">
+              <h2 className="text-[14px] font-bold text-ink">{s.heading}</h2>
+              {s.body.map((p, i) => (
+                <p key={i} className="text-[13px] leading-[1.55] text-body">
+                  {p}
+                </p>
+              ))}
             </section>
           ))}
         </div>

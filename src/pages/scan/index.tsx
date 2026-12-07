@@ -1,19 +1,15 @@
-import { CloseSquare, ScanBarcode } from "iconsax-react";
+import { ArrowLeft2, CloseSquare, ScanBarcode } from "iconsax-react";
 import { useCallback, useState } from "react";
-import { useNavigate } from "zmp-ui";
 import { scanQRCode } from "zmp-sdk/apis";
+import { useNavigate } from "zmp-ui";
 
 import Button from "@/components/ui/button";
 
-/**
- * Extract IMEI number from QR content.
- * Supports:
- * - Full deep link: https://zalo.me/s/123/?imei=VN12345
- * - Plain IMEI number: VN12345
- */
+const ZALO_ACTION_RESERVED = 96;
+const SAFE_TOP = "max(env(safe-area-inset-top), 32px)";
+
 function extractIMEI(qrContent: string): string | null {
   try {
-    // Try parsing as URL first
     const url = new URL(qrContent);
     const imeiParam = url.searchParams.get("imei");
     if (imeiParam) return imeiParam;
@@ -21,7 +17,6 @@ function extractIMEI(qrContent: string): string | null {
     // Not a URL — treat as plain IMEI
   }
 
-  // Check if it looks like an IMEI number (alphanumeric, at least 5 chars)
   const trimmed = qrContent.trim();
   if (/^[a-zA-Z0-9]{5,}$/.test(trimmed)) {
     return trimmed;
@@ -54,14 +49,12 @@ export default function ScanPage() {
         return;
       }
 
-      // Navigate to activation page
       navigate(`/activate?imei=${encodeURIComponent(imeiNumber)}`, {
         replace: true,
       });
     } catch (err: any) {
       console.error("[scan] QR scan failed:", err);
       if (err?.code === -201 || err?.message?.includes("user cancel")) {
-        // User cancelled — just go back
         navigate(-1);
       } else {
         setError("Không thể mở camera. Vui lòng kiểm tra quyền truy cập.");
@@ -70,90 +63,120 @@ export default function ScanPage() {
     }
   }, [navigate]);
 
-  // Auto-start scan on mount
   useState(() => {
     startScan();
   });
 
+  if (error) {
+    return (
+      <div className="min-h-screen bg-canvas flex flex-col">
+        <header
+          className="sticky top-0 z-30 bg-surface text-ink border-b border-hairline-soft"
+          style={{ paddingTop: SAFE_TOP }}
+        >
+          <div
+            className="flex items-center gap-xs"
+            style={{
+              minHeight: "64px",
+              paddingLeft: "4px",
+              paddingRight: `${ZALO_ACTION_RESERVED}px`,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              aria-label="Quay lại"
+              className="w-11 h-11 flex items-center justify-center rounded-full text-ink active:bg-surface-subtle shrink-0"
+            >
+              <ArrowLeft2 size={22} variant="Linear" />
+            </button>
+            <div className="flex-1 text-[17px] leading-[1.3] font-bold text-ink truncate">
+              Quét QR thiết bị
+            </div>
+          </div>
+        </header>
+
+        <div className="flex-1 flex flex-col items-center justify-center px-base text-center">
+          <div className="w-16 h-16 rounded-full bg-danger-bg text-danger-text flex items-center justify-center mx-auto">
+            <ScanBarcode size={30} variant="Linear" />
+          </div>
+          <h1 className="mt-4 text-[22px] font-bold text-ink">Lỗi quét QR</h1>
+          <p className="mt-2 text-[14px] leading-[1.5] text-muted max-w-[280px]">
+            {error}
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="mt-4 text-[14px] font-semibold text-brand active:opacity-75"
+          >
+            Hủy
+          </button>
+        </div>
+
+        <div className="bg-surface border-t border-hairline-soft px-base pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
+          <Button fullWidth onClick={startScan}>
+            Quét lại
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 bg-black text-white z-50 flex flex-col">
-      <header className="flex items-center justify-between px-base pt-base pb-md">
+    <div className="fixed inset-0 bg-brand-strong text-white z-50 flex flex-col">
+      <header
+        className="flex items-center justify-between px-base pb-md"
+        style={{ paddingTop: SAFE_TOP, paddingRight: `${ZALO_ACTION_RESERVED}px` }}
+      >
         <button
+          type="button"
           onClick={() => navigate(-1)}
           aria-label="Đóng"
-          className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center"
+          className="h-9 px-3 rounded-full bg-white/10 text-white text-[13px] font-semibold flex items-center gap-1.5 active:bg-white/20"
         >
-          <CloseSquare size={20} variant="Linear" />
+          <CloseSquare size={16} variant="Linear" />
+          Đóng
         </button>
-        <div className="text-[16px] leading-[1.25] font-semibold">Quét QR thiết bị</div>
+        <div className="text-[16px] leading-[1.25] font-bold truncate">
+          Quét QR thiết bị
+        </div>
         <div className="w-9 h-9" />
       </header>
 
       <div className="flex-1 flex items-center justify-center px-lg">
-        <div className="relative w-full max-w-[320px] aspect-square">
-          {/* Viewfinder corners */}
+        <div className="relative w-full max-w-[300px] aspect-square">
           <Corner pos="tl" />
           <Corner pos="tr" />
           <Corner pos="bl" />
           <Corner pos="br" />
           {scanning && (
-            <div className="absolute left-0 right-0 h-[2px] bg-brand shadow-[0_0_12px_#2563EB] animate-scan" />
+            <div className="absolute left-0 right-0 h-[2px] bg-brand-sky shadow-[0_0_12px_#08A9ED] animate-scan" />
           )}
-          <div className="absolute inset-0 flex items-center justify-center text-white/70">
-            <ScanBarcode size={64} variant="Linear" />
+          <div className="absolute inset-0 flex items-center justify-center text-white/30">
+            <ScanBarcode size={56} variant="Linear" />
           </div>
         </div>
       </div>
 
-      <div className="px-base pb-xxl text-center">
-        {error ? (
-          <>
-            <div className="text-[18px] leading-[1.25] font-semibold text-white">
-              Lỗi quét QR
-            </div>
-            <p className="text-[14px] leading-[1.43] text-white/70 mt-xs max-w-[280px] mx-auto">
-              {error}
-            </p>
-            <div className="mt-lg space-y-sm">
-              <Button
-                fullWidth
-                className="!bg-white !text-black active:!bg-white/80"
-                onClick={startScan}
-              >
-                Quét lại
-              </Button>
-              <Button
-                variant="ghost"
-                fullWidth
-                className="!text-white active:!bg-white/10"
-                onClick={() => navigate(-1)}
-              >
-                Hủy
-              </Button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="text-[18px] leading-[1.25] font-semibold">
-              {scanning ? "Đang quét..." : "Sẵn sàng quét"}
-            </div>
-            <p className="text-[14px] leading-[1.43] text-white/70 mt-xs max-w-[280px] mx-auto">
-              Đưa mã QR vào khung hình để liên kết với tài khoản của bạn.
-            </p>
-            <Button
-              variant="ghost"
-              fullWidth
-              className="!text-white !mt-lg active:!bg-white/10"
-              onClick={() => navigate(-1)}
-            >
-              Hủy
-            </Button>
-          </>
-        )}
+      <div className="px-base pb-[calc(24px+env(safe-area-inset-bottom))] text-center">
+        <div className="text-[18px] leading-[1.3] font-bold">
+          {scanning ? "Đang quét..." : "Sẵn sàng quét"}
+        </div>
+        <p className="text-[14px] leading-[1.45] text-white/80 mt-1.5 max-w-[280px] mx-auto">
+          Đưa mã QR vào khung hình để liên kết với tài khoản của bạn.
+        </p>
+        <Button
+          variant="soft"
+          fullWidth
+          className="!mt-6"
+          onClick={() => navigate(-1)}
+        >
+          Hủy
+        </Button>
       </div>
 
       <style>{`
-        @keyframes scanline { 0% { top: 0%; } 50% { top: 95%; } 100% { top: 0%; } }
+        @keyframes scanline { 0% { top: 4%; } 50% { top: 92%; } 100% { top: 4%; } }
         .animate-scan { animation: scanline 2s ease-in-out infinite; }
       `}</style>
     </div>
@@ -162,10 +185,10 @@ export default function ScanPage() {
 
 function Corner({ pos }: { pos: "tl" | "tr" | "bl" | "br" }) {
   const map: Record<typeof pos, string> = {
-    tl: "top-0 left-0 border-l-2 border-t-2 rounded-tl-md",
-    tr: "top-0 right-0 border-r-2 border-t-2 rounded-tr-md",
-    bl: "bottom-0 left-0 border-l-2 border-b-2 rounded-bl-md",
-    br: "bottom-0 right-0 border-r-2 border-b-2 rounded-br-md",
+    tl: "top-0 left-0 border-l-[3px] border-t-[3px] rounded-tl-xl",
+    tr: "top-0 right-0 border-r-[3px] border-t-[3px] rounded-tr-xl",
+    bl: "bottom-0 left-0 border-l-[3px] border-b-[3px] rounded-bl-xl",
+    br: "bottom-0 right-0 border-r-[3px] border-b-[3px] rounded-br-xl",
   };
-  return <span className={`absolute w-8 h-8 border-brand ${map[pos]}`} />;
+  return <span className={`absolute w-9 h-9 border-brand-sky ${map[pos]}`} />;
 }

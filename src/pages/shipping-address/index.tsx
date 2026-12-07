@@ -1,15 +1,14 @@
-import { useSetAtom, useAtomValue } from "jotai";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { ArrowRight2, SearchNormal1, TickCircle } from "iconsax-react";
+import { useAtomValue, useSetAtom } from "jotai";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
 import Sheet from "@/components/ui/sheet";
+import { supabase } from "@/lib/supabase";
 import { shippingDraftAtom } from "@/state/atoms";
 import type { ShippingAddress } from "@/types";
-import { supabase } from "@/lib/supabase";
-
-/* ─── Text Input Field ──────────────────────────────────────────────────── */
 
 interface FieldProps {
   label: string;
@@ -21,28 +20,34 @@ interface FieldProps {
   error?: string;
 }
 
-function Field({ label, value, onChange, placeholder, required, type = "text", error }: FieldProps) {
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+  required,
+  type = "text",
+  error,
+}: FieldProps) {
   return (
-    <div className="flex flex-col gap-xxs">
-      <label className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
+    <div className="flex flex-col gap-1.5">
+      <label className="text-[12px] font-bold text-ink">
         {label}
-        {required && <span className="text-danger ml-xxs">*</span>}
+        {required && <span className="text-danger ml-0.5">*</span>}
       </label>
       <input
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`w-full h-[48px] px-base rounded-sm border bg-canvas text-[15px] leading-[1.33] text-ink placeholder:text-muted-soft focus:outline-none transition-colors ${
-          error ? "border-danger" : "border-hairline focus:border-ink"
+        className={`w-full h-12 px-3.5 rounded-[12px] border bg-surface-soft text-[14px] text-ink placeholder:text-muted-soft focus:outline-none focus:bg-surface transition-colors ${
+          error ? "border-danger" : "border-hairline focus:border-brand"
         }`}
       />
-      {error && <p className="text-[12px] text-danger mt-xxs">{error}</p>}
+      {error && <p className="text-[12px] text-danger">{error}</p>}
     </div>
   );
 }
-
-/* ─── Picker Trigger (looks like an input, opens Sheet) ─────────────────── */
 
 interface PickerTriggerProps {
   label: string;
@@ -55,34 +60,39 @@ interface PickerTriggerProps {
   onClick: () => void;
 }
 
-function PickerTrigger({ label, value, placeholder, required, disabled, loading, error, onClick }: PickerTriggerProps) {
+function PickerTrigger({
+  label,
+  value,
+  placeholder,
+  required,
+  disabled,
+  loading,
+  error,
+  onClick,
+}: PickerTriggerProps) {
   return (
-    <div className="flex flex-col gap-xxs">
-      <label className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
+    <div className="flex flex-col gap-1.5">
+      <label className="text-[12px] font-bold text-ink">
         {label}
-        {required && <span className="text-danger ml-xxs">*</span>}
+        {required && <span className="text-danger ml-0.5">*</span>}
       </label>
       <button
         type="button"
         disabled={disabled}
         onClick={onClick}
-        className={`w-full h-[48px] px-base rounded-sm border bg-canvas text-[15px] leading-[1.33] text-left flex items-center justify-between transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-          error ? "border-danger" : "border-hairline active:border-ink"
+        className={`w-full h-12 px-3.5 rounded-[12px] border bg-surface-soft text-[14px] text-left flex items-center justify-between transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+          error ? "border-danger" : "border-hairline active:border-brand"
         }`}
       >
-        <span className={value ? "text-ink" : "text-muted-soft"}>
+        <span className={value ? "text-ink font-medium truncate" : "text-muted-soft truncate"}>
           {loading ? "Đang tải..." : value || placeholder}
         </span>
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="text-muted shrink-0 ml-sm">
-          <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
+        <ArrowRight2 size={16} variant="Linear" className="text-muted shrink-0 ml-sm" />
       </button>
-      {error && <p className="text-[12px] text-danger mt-xxs">{error}</p>}
+      {error && <p className="text-[12px] text-danger">{error}</p>}
     </div>
   );
 }
-
-/* ─── Searchable Bottom Sheet Picker ────────────────────────────────────── */
 
 interface PickerSheetProps {
   open: boolean;
@@ -93,15 +103,24 @@ interface PickerSheetProps {
   onSelect: (item: { id: string; name: string }) => void;
 }
 
-function PickerSheet({ open, onClose, title, options, selectedId, onSelect }: PickerSheetProps) {
+function PickerSheet({
+  open,
+  onClose,
+  title,
+  options,
+  selectedId,
+  onSelect,
+}: PickerSheetProps) {
   const [search, setSearch] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (open) {
       setSearch("");
-      setTimeout(() => inputRef.current?.focus(), 300);
+      const t = setTimeout(() => inputRef.current?.focus(), 250);
+      return () => clearTimeout(t);
     }
+    return undefined;
   }, [open]);
 
   const filtered = useMemo(() => {
@@ -112,40 +131,27 @@ function PickerSheet({ open, onClose, title, options, selectedId, onSelect }: Pi
 
   return (
     <Sheet open={open} onClose={onClose} title={title}>
-      {/* Search */}
       <div className="px-base pb-md">
         <div className="relative">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="absolute left-md top-1/2 -translate-y-1/2 text-muted">
-            <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.5"/>
-            <path d="M12.5 12.5L16 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-          </svg>
+          <SearchNormal1
+            size={18}
+            variant="Linear"
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+          />
           <input
             ref={inputRef}
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={`Tìm ${title.toLowerCase()}...`}
-            className="w-full h-[44px] pl-[40px] pr-base rounded-sm border border-hairline bg-surface-soft text-[15px] text-ink placeholder:text-muted-soft focus:outline-none focus:border-ink transition-colors"
+            className="w-full h-11 pl-10 pr-4 rounded-full border border-hairline bg-surface-soft text-[14px] text-ink placeholder:text-muted-soft focus:outline-none focus:border-brand focus:bg-surface transition-colors"
           />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              className="absolute right-md top-1/2 -translate-y-1/2 text-muted active:text-ink"
-            >
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-                <circle cx="9" cy="9" r="7" fill="currentColor" opacity="0.15"/>
-                <path d="M6.5 6.5L11.5 11.5M11.5 6.5L6.5 11.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-              </svg>
-            </button>
-          )}
         </div>
       </div>
 
-      {/* List */}
-      <div className="max-h-[50vh] overflow-y-auto overscroll-contain">
+      <div className="max-h-[50vh] overflow-y-auto overscroll-contain divide-y divide-hairline-soft">
         {filtered.length === 0 ? (
-          <div className="px-base py-xl text-center text-muted text-body-sm">
+          <div className="px-base py-xl text-center text-muted text-[14px]">
             Không tìm thấy kết quả
           </div>
         ) : (
@@ -155,18 +161,23 @@ function PickerSheet({ open, onClose, title, options, selectedId, onSelect }: Pi
               <button
                 key={item.id}
                 type="button"
-                onClick={() => { onSelect(item); onClose(); }}
-                className={`w-full flex items-center justify-between px-base py-md text-left transition-colors active:bg-surface-soft ${
-                  isSelected ? "bg-surface-soft" : ""
+                onClick={() => {
+                  onSelect(item);
+                  onClose();
+                }}
+                className={`w-full flex items-center justify-between px-base py-3 text-left transition-colors active:bg-surface-soft ${
+                  isSelected ? "bg-brand-soft/60" : ""
                 }`}
               >
-                <span className={`text-[15px] leading-[1.4] ${isSelected ? "text-ink font-semibold" : "text-body"}`}>
+                <span
+                  className={`text-[14px] leading-[1.4] ${
+                    isSelected ? "text-brand font-bold" : "text-ink"
+                  }`}
+                >
                   {item.name}
                 </span>
                 {isSelected && (
-                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="text-brand shrink-0">
-                    <path d="M4.5 10.5L8 14L15.5 6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
+                  <TickCircle size={18} variant="Bold" className="text-brand shrink-0" />
                 )}
               </button>
             );
@@ -176,8 +187,6 @@ function PickerSheet({ open, onClose, title, options, selectedId, onSelect }: Pi
     </Sheet>
   );
 }
-
-/* ─── Main Page ─────────────────────────────────────────────────────────── */
 
 export default function ShippingAddressPage() {
   const navigate = useNavigate();
@@ -207,39 +216,48 @@ export default function ShippingAddressPage() {
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [loadingCommunes, setLoadingCommunes] = useState(false);
 
-  // Which picker sheet is open
   const [openPicker, setOpenPicker] = useState<"province" | "district" | "commune" | null>(null);
 
-  // Fetch provinces on mount
   useEffect(() => {
     setLoadingProvinces(true);
-    supabase.functions.invoke("pancake-proxy", {
-      body: { action: "get-provinces" }
-    }).then(({ data }) => {
-      if (data?.success) setProvinces(data.data);
-    }).finally(() => setLoadingProvinces(false));
+    supabase.functions
+      .invoke("pancake-proxy", { body: { action: "get-provinces" } })
+      .then(({ data }) => {
+        if (data?.success) setProvinces(data.data);
+      })
+      .finally(() => setLoadingProvinces(false));
   }, []);
 
-  // Fetch districts when province changes
   useEffect(() => {
-    if (!form.province_id) { setDistricts([]); return; }
+    if (!form.province_id) {
+      setDistricts([]);
+      return;
+    }
     setLoadingDistricts(true);
-    supabase.functions.invoke("pancake-proxy", {
-      body: { action: "get-districts", province_id: form.province_id }
-    }).then(({ data }) => {
-      if (data?.success) setDistricts(data.data);
-    }).finally(() => setLoadingDistricts(false));
+    supabase.functions
+      .invoke("pancake-proxy", {
+        body: { action: "get-districts", province_id: form.province_id },
+      })
+      .then(({ data }) => {
+        if (data?.success) setDistricts(data.data);
+      })
+      .finally(() => setLoadingDistricts(false));
   }, [form.province_id]);
 
-  // Fetch communes when district changes
   useEffect(() => {
-    if (!form.district_id) { setCommunes([]); return; }
+    if (!form.district_id) {
+      setCommunes([]);
+      return;
+    }
     setLoadingCommunes(true);
-    supabase.functions.invoke("pancake-proxy", {
-      body: { action: "get-communes", district_id: form.district_id }
-    }).then(({ data }) => {
-      if (data?.success) setCommunes(data.data);
-    }).finally(() => setLoadingCommunes(false));
+    supabase.functions
+      .invoke("pancake-proxy", {
+        body: { action: "get-communes", district_id: form.district_id },
+      })
+      .then(({ data }) => {
+        if (data?.success) setCommunes(data.data);
+      })
+      .finally(() => setLoadingCommunes(false));
   }, [form.district_id]);
 
   const set = (field: keyof ShippingAddress) => (v: string) =>
@@ -261,123 +279,103 @@ export default function ShippingAddressPage() {
 
   const onSave = () => {
     if (!validate()) return;
-    const full_address = [form.address, form.ward, form.district, form.province].filter(Boolean).join(", ");
+    const full_address = [form.address, form.ward, form.district, form.province]
+      .filter(Boolean)
+      .join(", ");
     setShipping({ ...form, full_address });
     navigate("/checkout", { replace: true });
   };
 
   return (
-    <Page>
-      <div className="space-y-md pb-[calc(96px+env(safe-area-inset-bottom))]">
-        {/* ── Thông tin người nhận ── */}
-        <section className="rounded-sm border border-hairline p-base space-y-base mt-sm">
-          <div className="flex items-center gap-sm">
-            <div className="w-8 h-8 rounded-full bg-brand/10 flex items-center justify-center shrink-0">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <circle cx="8" cy="5" r="3" stroke="#2563EB" strokeWidth="1.5"/>
-                <path d="M2.5 14C2.5 11.5 4.5 10 8 10C11.5 10 13.5 11.5 13.5 14" stroke="#2563EB" strokeWidth="1.5" strokeLinecap="round"/>
-              </svg>
-            </div>
-            <span className="text-[15px] font-semibold text-ink">Thông tin người nhận</span>
-          </div>
-
-          <div className="space-y-md">
-            <Field
-              label="Họ và tên"
-              value={form.full_name}
-              onChange={set("full_name")}
-              placeholder="Nguyễn Văn A"
-              required
-              error={errors.full_name}
-            />
-            <Field
-              label="Số điện thoại"
-              value={form.phone_number}
-              onChange={set("phone_number")}
-              placeholder="0901 234 567"
-              type="tel"
-              required
-              error={errors.phone_number}
-            />
-          </div>
+    <Page noBottomNavSpace>
+      <div className="space-y-4 pb-[calc(96px+env(safe-area-inset-bottom))]">
+        {/* Thông tin người nhận */}
+        <section className="bg-surface rounded-[16px] border border-hairline-soft p-4 shadow-card space-y-3">
+          <h2 className="text-[15px] font-bold text-ink">Thông tin người nhận</h2>
+          <Field
+            label="Họ và tên"
+            value={form.full_name}
+            onChange={set("full_name")}
+            placeholder="Nguyễn Văn An"
+            required
+            error={errors.full_name}
+          />
+          <Field
+            label="Số điện thoại"
+            value={form.phone_number}
+            onChange={set("phone_number")}
+            placeholder="0901 234 567"
+            type="tel"
+            required
+            error={errors.phone_number}
+          />
         </section>
 
-        {/* ── Địa chỉ giao hàng ── */}
-        <section className="rounded-sm border border-hairline p-base space-y-base">
-          <div className="flex items-center gap-sm">
-            <div className="w-8 h-8 rounded-full bg-brand/10 flex items-center justify-center shrink-0">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M8 1.5C5.24 1.5 3 3.74 3 6.5C3 10.25 8 14.5 8 14.5C8 14.5 13 10.25 13 6.5C13 3.74 10.76 1.5 8 1.5Z" stroke="#2563EB" strokeWidth="1.5"/>
-                <circle cx="8" cy="6.5" r="2" stroke="#2563EB" strokeWidth="1.5"/>
-              </svg>
-            </div>
-            <span className="text-[15px] font-semibold text-ink">Địa chỉ giao hàng</span>
-          </div>
-
-          <div className="space-y-md">
-            <PickerTrigger
-              label="Tỉnh / Thành phố"
-              value={form.province}
-              placeholder="Chọn tỉnh / thành phố"
-              required
-              loading={loadingProvinces}
-              error={errors.province}
-              onClick={() => setOpenPicker("province")}
-            />
-            <PickerTrigger
-              label="Quận / Huyện"
-              value={form.district}
-              placeholder="Chọn quận / huyện"
-              required
-              disabled={!form.province_id}
-              loading={loadingDistricts}
-              error={errors.district}
-              onClick={() => setOpenPicker("district")}
-            />
-            <PickerTrigger
-              label="Phường / Xã"
-              value={form.ward}
-              placeholder="Chọn phường / xã"
-              required
-              disabled={!form.district_id}
-              loading={loadingCommunes}
-              error={errors.ward}
-              onClick={() => setOpenPicker("commune")}
-            />
-            <Field
-              label="Số nhà, tên đường"
-              value={form.address}
-              onChange={set("address")}
-              placeholder="123 Đường Lê Lợi"
-              required
-              error={errors.address}
-            />
-          </div>
+        {/* Địa chỉ giao hàng */}
+        <section className="bg-surface rounded-[16px] border border-hairline-soft p-4 shadow-card space-y-3">
+          <h2 className="text-[15px] font-bold text-ink">Địa chỉ giao hàng</h2>
+          <PickerTrigger
+            label="Tỉnh / Thành phố"
+            value={form.province}
+            placeholder="Chọn tỉnh / thành phố"
+            required
+            loading={loadingProvinces}
+            error={errors.province}
+            onClick={() => setOpenPicker("province")}
+          />
+          <PickerTrigger
+            label="Quận / Huyện"
+            value={form.district}
+            placeholder="Chọn quận / huyện"
+            required
+            disabled={!form.province_id}
+            loading={loadingDistricts}
+            error={errors.district}
+            onClick={() => setOpenPicker("district")}
+          />
+          <PickerTrigger
+            label="Phường / Xã"
+            value={form.ward}
+            placeholder="Chọn phường / xã"
+            required
+            disabled={!form.district_id}
+            loading={loadingCommunes}
+            error={errors.ward}
+            onClick={() => setOpenPicker("commune")}
+          />
+          <Field
+            label="Số nhà, tên đường"
+            value={form.address}
+            onChange={set("address")}
+            placeholder="123 Đường Lê Lợi"
+            required
+            error={errors.address}
+          />
         </section>
 
-        {/* ── Ghi chú ── */}
-        <section className="rounded-sm border border-hairline p-base space-y-xs">
-          <label className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
-            Ghi chú (tuỳ chọn)
+        {/* Ghi chú */}
+        <section className="bg-surface rounded-[16px] border border-hairline-soft p-4 shadow-card space-y-1.5">
+          <label className="text-[15px] font-bold text-ink block">
+            Ghi chú (tùy chọn)
           </label>
           <textarea
             value={form.notes ?? ""}
             onChange={(e) => set("notes")(e.target.value)}
             placeholder="Hướng dẫn giao hàng, giờ giao..."
             rows={3}
-            className="w-full px-base py-sm rounded-sm border border-hairline bg-canvas text-[15px] leading-[1.5] text-ink placeholder:text-muted-soft focus:outline-none focus:border-ink transition-colors resize-none"
+            className="w-full px-3.5 py-2.5 rounded-[12px] border border-hairline bg-surface-soft text-[14px] leading-[1.5] text-ink placeholder:text-muted-soft focus:outline-none focus:border-brand focus:bg-surface transition-colors resize-none"
           />
         </section>
       </div>
 
-      {/* ── Sticky CTA ── */}
-      <div className="fixed bottom-0 inset-x-0 bg-canvas border-t border-hairline px-base pt-md pb-[calc(12px+env(safe-area-inset-bottom))] z-30">
+      {/* Sticky CTA */}
+      <div className="fixed bottom-0 inset-x-0 bg-surface border-t border-hairline-soft px-base pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] z-30">
         <Button fullWidth onClick={onSave}>
           Lưu địa chỉ
         </Button>
       </div>
 
-      {/* ── Picker Sheets ── */}
+      {/* Picker Sheets */}
       <PickerSheet
         open={openPicker === "province"}
         onClose={() => setOpenPicker(null)}

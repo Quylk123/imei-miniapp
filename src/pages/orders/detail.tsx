@@ -1,60 +1,38 @@
 import {
+  ArrowRight2,
   Bag2,
   Box1,
-  Call,
+  Clock,
   Headphone,
-  Lock,
+  InfoCircle,
+  Location,
+  Receipt2,
+  ShieldTick,
   Simcard1,
-  TickSquare,
+  TickCircle,
+  TruckFast,
+  type IconProps,
 } from "iconsax-react";
+import type { ComponentType } from "react";
 import { useAtomValue } from "jotai";
 import { useParams } from "react-router-dom";
 
 import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
 import { usePageHeader } from "@/hooks/use-page-header";
-import { formatVND, formatDateTime } from "@/lib/format";
+import { formatDateTime, formatVND } from "@/lib/format";
 import { openSupportChat } from "@/lib/support";
 import { myOrdersAtom, packagesAtom } from "@/state/atoms";
 import type { OrderStatus } from "@/types";
 
-const PAYMENT_ICONS: Record<string, string> = {
-  zalopay: "https://rblawnlhkgwmdbstkhxp.supabase.co/storage/v1/object/public/PublicImage/zalopay.png",
-  momo: "https://rblawnlhkgwmdbstkhxp.supabase.co/storage/v1/object/public/PublicImage/momo.png",
-  vnpay: "https://rblawnlhkgwmdbstkhxp.supabase.co/storage/v1/object/public/PublicImage/vnpay.png",
-};
-
 const PAYMENT_LABEL: Record<string, string> = {
-  zalopay: "ZaloPay",
+  zalopay: "Zalo Pay",
   momo: "MoMo",
   vnpay: "VNPay",
   cod: "Thanh toán khi nhận hàng",
   bank_transfer: "Chuyển khoản ngân hàng",
+  checkout_sdk: "Zalo Checkout",
 };
-
-function PaymentMethodCell({ method }: { method: string | null | undefined }) {
-  if (!method || !PAYMENT_LABEL[method]) {
-    return (
-      <span className="text-[14px] leading-[1.43] text-muted italic">
-        Chưa chọn phương thức
-      </span>
-    );
-  }
-  return (
-    <span className="flex items-center gap-sm">
-      {PAYMENT_ICONS[method] && (
-        <img
-          src={PAYMENT_ICONS[method]}
-          alt={method}
-          className="h-5 w-auto object-contain rounded-xs"
-        />
-      )}
-      <span className="text-[14px] leading-[1.43] text-ink">
-        {PAYMENT_LABEL[method]}
-      </span>
-    </span>
-  );
-}
 
 const statusLabel: Record<OrderStatus, string> = {
   pending: "Chờ xác nhận",
@@ -70,11 +48,81 @@ const statusLabel: Record<OrderStatus, string> = {
   refunded: "Đã hoàn tiền",
 };
 
-// IMEI orders chỉ có 2 trạng thái hiển thị cho user
-const imeiSteps: { status: OrderStatus; label: string }[] = [
-  { status: "pending", label: "Chờ kích hoạt" },
-  { status: "activated", label: "Đã kích hoạt" },
+const statusBadgeStyle: Record<OrderStatus, string> = {
+  pending: "bg-warning-bg text-warning-text",
+  confirmed: "bg-info-bg text-brand",
+  packing: "bg-warning-bg text-warning-text",
+  shipping: "bg-info-bg text-brand",
+  delivered: "bg-success-bg text-success-text",
+  cancelled: "bg-danger-bg text-danger-text",
+  returned: "bg-surface-subtle text-muted",
+  paid: "bg-info-bg text-brand",
+  activated: "bg-success-bg text-success-text",
+  failed: "bg-danger-bg text-danger-text",
+  refunded: "bg-surface-subtle text-muted",
+};
+
+interface StepDef {
+  status: OrderStatus;
+  label: string;
+  desc: string;
+  Icon: ComponentType<IconProps>;
+}
+
+const imeiSteps: StepDef[] = [
+  {
+    status: "pending",
+    label: "Chờ kích hoạt",
+    desc: "Đang chờ xác nhận thanh toán",
+    Icon: Clock,
+  },
+  {
+    status: "activated",
+    label: "Đã kích hoạt",
+    desc: "Gói cước đã được kích hoạt vào SIM",
+    Icon: Simcard1,
+  },
 ];
+
+const physicalSteps: StepDef[] = [
+  {
+    status: "pending",
+    label: "Chờ xác nhận",
+    desc: "Đơn hàng đã được tiếp nhận",
+    Icon: Receipt2,
+  },
+  {
+    status: "confirmed",
+    label: "Đã xác nhận",
+    desc: "Shop đã xác nhận đơn hàng",
+    Icon: ShieldTick,
+  },
+  {
+    status: "packing",
+    label: "Đang đóng gói",
+    desc: "Đang chuẩn bị và đóng gói sản phẩm",
+    Icon: Box1,
+  },
+  {
+    status: "shipping",
+    label: "Đang giao",
+    desc: "Đơn hàng đang trên đường giao tới bạn",
+    Icon: TruckFast,
+  },
+  {
+    status: "delivered",
+    label: "Đã giao",
+    desc: "Giao hàng thành công",
+    Icon: TickCircle,
+  },
+];
+
+const TERMINAL_STOP_STATUSES = new Set<OrderStatus>([
+  "cancelled",
+  "returned",
+  "failed",
+  "refunded",
+]);
 
 export default function OrderDetailPage() {
   const { orderId } = useParams<{ orderId: string }>();
@@ -89,156 +137,262 @@ export default function OrderDetailPage() {
 
   if (!order) {
     return (
-      <Page>
-        <div className="py-xxl text-center text-muted">Không tìm thấy đơn hàng.</div>
+      <Page noBottomNavSpace>
+        <div className="py-xxl text-center text-[14px] text-muted">
+          Không tìm thấy đơn hàng.
+        </div>
       </Page>
     );
   }
 
-  // Steps: physical dùng array string, imei dùng object {status, label}
-  const physicalSteps: { status: OrderStatus; label: string }[] = [
-    { status: "pending", label: "Chờ xác nhận" },
-    { status: "confirmed", label: "Đã xác nhận" },
-    { status: "packing", label: "Đang đóng gói" },
-    { status: "shipping", label: "Đang giao" },
-    { status: "delivered", label: "Đã giao" },
-  ];
   const steps = order.kind === "physical" ? physicalSteps : imeiSteps;
-  const currentIdx = Math.max(0, steps.findIndex((s) => s.status === order.status));
+  const isTerminalStop = TERMINAL_STOP_STATUSES.has(order.status);
+  const isFinalDone =
+    (order.kind === "physical" && order.status === "delivered") ||
+    (order.kind === "imei" && order.status === "activated");
+  const currentIdx = isTerminalStop
+    ? -1
+    : Math.max(0, steps.findIndex((s) => s.status === order.status));
+
+  const rawShipping = order.shipping as (Record<string, string | undefined> & typeof order.shipping) | undefined;
+  const recipientName = rawShipping?.full_name || rawShipping?.recipient_name || "";
+  const recipientPhone = rawShipping?.phone_number || rawShipping?.recipient_phone || "";
+  const formattedAddress =
+    rawShipping?.full_address ||
+    [
+      rawShipping?.address || rawShipping?.street,
+      rawShipping?.ward,
+      rawShipping?.district,
+      rawShipping?.province,
+    ]
+      .filter(Boolean)
+      .join(", ");
 
   return (
-    <Page>
-      <div className="space-y-lg pb-base">
-        {/* Status hero */}
-        <section className="rounded-md bg-surface-soft p-base">
-          <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
-            Trạng thái
-          </div>
-          <div className="text-[22px] leading-[1.18] font-medium text-ink tracking-[-0.44px] mt-xxs">
-            {statusLabel[order.status]}
+    <Page noBottomNavSpace>
+      <div className="space-y-4 pb-6">
+        {/* Trạng thái đơn hàng */}
+        <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[15px] font-bold text-ink">Trạng thái đơn hàng</h2>
+            <span
+              className={`inline-flex px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${statusBadgeStyle[order.status]}`}
+            >
+              {statusLabel[order.status]}
+            </span>
           </div>
 
-          <ol className="mt-md space-y-sm">
-            {steps.map((step, i) => {
-              const done = i <= currentIdx;
-              return (
-                <li key={step.status} className="flex items-center gap-sm">
-                  <span
-                    className={`w-7 h-7 rounded-full flex items-center justify-center ${done ? "bg-brand text-white" : "bg-canvas border border-hairline text-muted"}`}
-                  >
-                    {done ? (
-                      <TickSquare size={14} variant="Bold" />
-                    ) : (
-                      <span className="w-1 h-1 rounded-full bg-muted" />
-                    )}
-                  </span>
-                  <span className={`text-[14px] leading-[1.43] ${done ? "text-ink font-medium" : "text-muted"}`}>
-                    {step.label}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+          {isTerminalStop ? (
+            <div className="mt-3.5 rounded-[14px] bg-surface-soft border border-hairline-soft p-3.5 flex items-start gap-3">
+              <span
+                className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 ${statusBadgeStyle[order.status]}`}
+              >
+                <InfoCircle size={18} variant="Bold" />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-bold text-ink">
+                  {statusLabel[order.status]}
+                </div>
+                <div className="text-[12px] text-muted mt-0.5 leading-[1.45]">
+                  {order.status === "cancelled"
+                    ? "Đơn hàng đã được hủy."
+                    : order.status === "returned"
+                      ? "Đơn hàng đã được hoàn trả."
+                      : order.status === "refunded"
+                        ? "Giao dịch đã được hoàn tiền."
+                        : "Thanh toán hoặc xử lý đơn hàng không thành công."}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <ol className="mt-4">
+              {steps.map((step, i) => {
+                const isLast = i === steps.length - 1;
+                const isCompleted = i < currentIdx || (isFinalDone && i === currentIdx);
+                const isCurrent = !isFinalDone && i === currentIdx;
+                const StepIcon = step.Icon;
+
+                return (
+                  <li key={step.status} className="flex items-stretch gap-3">
+                    {/* Cột icon + đường nối dọc căn giữa */}
+                    <div className="w-9 flex flex-col items-center shrink-0">
+                      <span
+                        className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 transition-all ${
+                          isCurrent
+                            ? "bg-brand text-white shadow-[0_4px_12px_rgba(7,84,191,0.28)] ring-4 ring-brand-soft"
+                            : isCompleted
+                              ? "bg-success-bg text-success-text border border-success-text/15"
+                              : "bg-surface-soft text-muted-soft border border-hairline-soft"
+                        }`}
+                      >
+                        <StepIcon
+                          size={18}
+                          variant={isCurrent || isCompleted ? "Bold" : "Linear"}
+                        />
+                      </span>
+                      {!isLast && (
+                        <span
+                          aria-hidden="true"
+                          className={`w-[2px] flex-1 min-h-[16px] my-1 rounded-full ${
+                            isCompleted ? "bg-success-text/30" : "bg-hairline-soft"
+                          }`}
+                        />
+                      )}
+                    </div>
+
+                    {/* Nội dung bước */}
+                    <div className={`flex-1 min-w-0 ${isLast ? "pt-1.5" : "pt-1.5 pb-4"}`}>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-[14px] leading-[1.3] ${
+                            isCurrent
+                              ? "font-bold text-brand"
+                              : isCompleted
+                                ? "font-semibold text-ink"
+                                : "font-medium text-muted"
+                          }`}
+                        >
+                          {step.label}
+                        </span>
+                        {isCurrent && (
+                          <span className="px-2 py-0.5 rounded-full bg-brand-soft text-brand text-[10px] font-bold">
+                            Hiện tại
+                          </span>
+                        )}
+                      </div>
+                      {(isCurrent || isCompleted) && (
+                        <div className="text-[12px] leading-[1.4] text-muted mt-0.5">
+                          {step.desc}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </section>
 
-        {/* Items */}
-        <Section
-          icon={
-            order.kind === "imei" ? (
-              <Simcard1 size={18} variant="Linear" />
-            ) : (
-              <Bag2 size={18} variant="Linear" />
-            )
-          }
-          title={order.kind === "imei" ? "Gói cước" : "Sản phẩm"}
-        >
+        {/* Sản phẩm / Gói cước */}
+        <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card">
+          <h2 className="text-[15px] font-bold text-ink mb-2.5">
+            {order.kind === "imei" ? "Gói cước" : "Sản phẩm"}
+          </h2>
           <ul className="divide-y divide-hairline-soft">
             {order.items.map((it) => {
-              // Lấy description gói từ packagesAtom (chỉ với IMEI order)
               const pkg = it.package_id
                 ? allPackages.find((p) => p.id === it.package_id)
                 : undefined;
               return (
-                <li key={it.id} className="py-md flex items-center gap-md">
+                <li
+                  key={it.id}
+                  className="py-2.5 first:pt-0 last:pb-0 flex items-center gap-3"
+                >
                   {it.thumbnail ? (
                     <img
                       src={it.thumbnail}
                       alt=""
-                      className="w-12 h-12 rounded-sm object-cover bg-surface-strong"
+                      className="w-12 h-12 rounded-[10px] object-cover bg-surface-subtle shrink-0"
                     />
                   ) : (
-                    <div className="w-12 h-12 rounded-sm bg-surface-strong flex items-center justify-center text-muted">
+                    <div className="w-12 h-12 rounded-[10px] bg-brand-soft text-brand flex items-center justify-center shrink-0">
                       {order.kind === "imei" ? (
-                        <Box1 size={18} variant="Linear" />
+                        <Simcard1 size={20} variant="Linear" />
                       ) : (
-                        <Bag2 size={18} variant="Linear" />
+                        <Bag2 size={20} variant="Linear" />
                       )}
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <div className="text-[14px] leading-[1.25] font-medium text-ink line-clamp-2">
+                    <div className="text-[14px] leading-[1.35] font-bold text-ink line-clamp-2">
                       {it.name}
                     </div>
                     {order.kind === "imei" ? (
-                      // Gói cước: hiển thị mô tả gói, không hiển SL
                       pkg?.description && (
-                        <div className="text-[13px] leading-[1.23] text-muted mt-xxs">
+                        <div className="text-[12px] text-muted mt-0.5 line-clamp-1">
                           {pkg.description}
                         </div>
                       )
                     ) : (
-                      // Sản phẩm vật lý: hiển SL
-                      <div className="text-[13px] leading-[1.23] text-muted">SL: {it.quantity}</div>
+                      <div className="text-[12px] text-muted mt-0.5">
+                        SL: {it.quantity}
+                      </div>
                     )}
                   </div>
-                  <div className="text-[14px] font-semibold text-ink">
+                  <div className="text-[14px] font-bold text-brand tabular-nums shrink-0">
                     {formatVND(it.subtotal)}
                   </div>
                 </li>
               );
             })}
           </ul>
-        </Section>
+        </section>
 
-        {/* Shipping (physical only) */}
-        {order.kind === "physical" && order.shipping && (
-          <Section icon={<Call size={18} variant="Linear" />} title="Địa chỉ nhận hàng">
-            <div className="text-[16px] leading-[1.25] font-semibold text-ink">
-              {order.shipping.recipient_name} · {order.shipping.recipient_phone}
+        {/* Địa chỉ nhận hàng (chỉ đơn vật lý) */}
+        {order.kind === "physical" && rawShipping && (
+          <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-2">
+            <h2 className="text-[15px] font-bold text-ink">Địa chỉ nhận hàng</h2>
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-[12px] bg-brand-soft text-brand flex items-center justify-center shrink-0">
+                <Location size={18} variant="Linear" />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-bold text-ink truncate">
+                  {recipientName || "Người nhận"}
+                </div>
+                {recipientPhone && (
+                  <div className="text-[12px] text-muted tabular-nums">
+                    {recipientPhone}
+                  </div>
+                )}
+              </div>
+              <ArrowRight2 size={14} variant="Linear" className="text-muted shrink-0" />
             </div>
-            <div className="text-[14px] leading-[1.43] text-muted mt-xxs">
-              {order.shipping.street}, {order.shipping.ward}, {order.shipping.district}, {order.shipping.province}
-            </div>
-          </Section>
+            {formattedAddress && (
+              <div className="text-[13px] leading-[1.45] text-body">
+                {formattedAddress}
+              </div>
+            )}
+          </section>
         )}
 
-        {/* Payment summary */}
-        <Section icon={<Lock size={18} variant="Linear" />} title="Thanh toán">
-          <div className="flex items-center justify-between py-xxs text-[14px] leading-[1.43]">
-            <span className="text-muted">Phương thức</span>
-            <PaymentMethodCell method={order.payment_method} />
+        {/* Thanh toán */}
+        <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card">
+          <h2 className="text-[15px] font-bold text-ink mb-2.5">Thanh toán</h2>
+          <div className="space-y-2 text-[14px]">
+            <Row
+              label="Phương thức"
+              value={
+                order.payment_method && PAYMENT_LABEL[order.payment_method]
+                  ? PAYMENT_LABEL[order.payment_method]
+                  : "Chưa xác định"
+              }
+            />
+            <Row label="Ngày đặt" value={formatDateTime(order.created_at) ?? ""} />
+            {order.paid_at && (
+              <Row
+                label="Thời gian thanh toán"
+                value={formatDateTime(order.paid_at) ?? ""}
+              />
+            )}
+            <Row label="Tạm tính" value={formatVND(order.subtotal)} />
+            {order.shipping_fee > 0 && (
+              <Row label="Phí vận chuyển" value={formatVND(order.shipping_fee)} />
+            )}
+            {order.discount > 0 && (
+              <Row label="Giảm giá" value={`-${formatVND(order.discount)}`} />
+            )}
           </div>
-          <Row label="Ngày đặt" value={formatDateTime(order.created_at) ?? ""} />
-          {order.paid_at && (
-            <Row label="Thời gian thanh toán" value={formatDateTime(order.paid_at) ?? ""} />
-          )}
-          <Row label="Tạm tính" value={formatVND(order.subtotal)} />
-          {order.shipping_fee > 0 && (
-            <Row label="Phí vận chuyển" value={formatVND(order.shipping_fee)} />
-          )}
-          {order.discount > 0 && (
-            <Row label="Giảm giá" value={`- ${formatVND(order.discount)}`} />
-          )}
-          <div className="mt-sm pt-sm border-t border-hairline-soft flex items-center justify-between">
-            <span className="text-[16px] font-semibold text-ink">Tổng cộng</span>
-            <span className="text-[20px] leading-[1.2] font-bold text-ink tracking-[-0.18px]">
+          <div className="mt-3 pt-3 border-t border-hairline-soft flex items-center justify-between">
+            <span className="text-[15px] font-bold text-ink">Tổng cộng</span>
+            <span className="text-[18px] font-bold text-ink tabular-nums">
               {formatVND(order.total)}
             </span>
           </div>
-        </Section>
+        </section>
 
         <Button
-          variant="secondary"
+          variant="soft"
           fullWidth
           onClick={openSupportChat}
           leftIcon={<Headphone size={18} variant="Linear" />}
@@ -250,31 +404,11 @@ export default function OrderDetailPage() {
   );
 }
 
-function Section({
-  icon,
-  title,
-  children,
-}: {
-  icon?: React.ReactNode;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="rounded-md border border-hairline p-base">
-      <div className="flex items-center gap-sm text-ink mb-sm">
-        {icon}
-        <h2 className="text-[16px] leading-[1.25] font-semibold">{title}</h2>
-      </div>
-      {children}
-    </section>
-  );
-}
-
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between py-xxs text-[14px] leading-[1.43]">
+    <div className="flex items-center justify-between gap-3">
       <span className="text-muted">{label}</span>
-      <span className="text-ink">{value}</span>
+      <span className="font-semibold text-ink text-right tabular-nums">{value}</span>
     </div>
   );
 }

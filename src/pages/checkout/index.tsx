@@ -1,4 +1,4 @@
-import { Bag2, Call, Edit2 } from "iconsax-react";
+import { ArrowRight2, Location } from "iconsax-react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -6,7 +6,6 @@ import { useNavigate } from "react-router-dom";
 import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
 import { formatVND } from "@/lib/format";
-import type { ShippingAddress } from "@/types";
 import { listenPaymentEvents, pollOrderPaid, startPhysicalPayment } from "@/services/payment";
 import {
   authPendingAtom,
@@ -17,6 +16,7 @@ import {
   paymentSuccessNoticeAtom,
   shippingDraftAtom,
 } from "@/state/atoms";
+import type { ShippingAddress } from "@/types";
 
 const SHIPPING_FEE = 30000;
 
@@ -51,7 +51,6 @@ export default function CheckoutPage() {
   const total = subtotal + SHIPPING_FEE;
   const addressOk = isAddressComplete(shipping);
 
-  // Guard: phải có customer & cart
   useEffect(() => {
     if (authPending) return;
     if (!customer || cart.length === 0) {
@@ -59,14 +58,12 @@ export default function CheckoutPage() {
     }
   }, [authPending, customer, cart.length, navigate]);
 
-  // Guard: nếu chưa nhập địa chỉ → redirect sang trang nhập
   useEffect(() => {
     if (customer && cart.length > 0 && !addressOk) {
       navigate("/shipping-address", { replace: true });
     }
   }, [customer, cart.length, addressOk, navigate]);
 
-  // Lắng nghe PaymentDone/PaymentClose
   useEffect(() => {
     if (!customer) return;
     const finishSuccess = (orderId: number) => {
@@ -147,100 +144,115 @@ export default function CheckoutPage() {
   };
 
   return (
-    <Page>
-      <div className="space-y-lg pb-[calc(112px+env(safe-area-inset-bottom))]">
-        {/* Địa chỉ nhận */}
-        <Section
-          icon={<Call size={18} variant="Linear" />}
-          title="Địa chỉ nhận hàng"
-          action={
-            <button
-              onClick={() => navigate("/shipping-address")}
-              className="flex items-center gap-xxs text-[14px] text-ink underline"
-            >
-              <Edit2 size={14} variant="Linear" />
-              Sửa
-            </button>
-          }
-        >
+    <Page noBottomNavSpace>
+      <div className="space-y-4 pb-[calc(112px+env(safe-area-inset-bottom))]">
+        {/* Địa chỉ nhận hàng */}
+        <section className="bg-surface rounded-[16px] border border-hairline-soft p-4 shadow-card">
+          <h2 className="text-[15px] font-bold text-ink mb-3">Địa chỉ nhận hàng</h2>
+
           {addressOk ? (
-            <>
-              <div className="text-[16px] leading-[1.25] font-semibold text-ink">
-                {shipping.full_name} · {shipping.phone_number}
-              </div>
-              <div className="text-[14px] leading-[1.43] text-muted mt-xxs">
-                {shipping.address}, {shipping.ward}, {shipping.district}, {shipping.province}
-              </div>
-            </>
-          ) : (
             <button
+              type="button"
               onClick={() => navigate("/shipping-address")}
-              className="text-[14px] text-ink underline"
+              className="w-full text-left flex items-center gap-3"
             >
-              + Thêm địa chỉ giao hàng
+              <span className="w-10 h-10 rounded-[12px] bg-brand-soft text-brand flex items-center justify-center shrink-0">
+                <Location size={20} variant="Linear" />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-bold text-ink truncate">
+                  {shipping.full_name}
+                </div>
+                <div className="text-[12px] text-muted mt-0.5 tabular-nums">
+                  {shipping.phone_number}
+                </div>
+              </div>
+              <ArrowRight2 size={16} variant="Linear" className="text-muted shrink-0" />
             </button>
+          ) : (
+            <div className="rounded-[12px] bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-text">
+              Chưa có địa chỉ giao hàng. Vui lòng bổ sung để tiếp tục đặt hàng.
+            </div>
           )}
-        </Section>
+
+          {addressOk && (
+            <div className="mt-2.5 text-[13px] leading-[1.45] text-body">
+              {shipping.address}, {shipping.ward}, {shipping.district}, {shipping.province}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => navigate("/shipping-address")}
+            className="mt-2.5 text-[13px] font-semibold text-brand active:opacity-75"
+          >
+            {addressOk ? "Sửa địa chỉ" : "+ Thêm địa chỉ giao hàng"}
+          </button>
+        </section>
 
         {/* Sản phẩm */}
-        <Section icon={<Bag2 size={18} variant="Linear" />} title={`Sản phẩm (${cart.length})`}>
+        <section className="bg-surface rounded-[16px] border border-hairline-soft p-4 shadow-card">
+          <h2 className="text-[15px] font-bold text-ink mb-2">
+            Sản phẩm ({cart.length})
+          </h2>
           <ul className="divide-y divide-hairline-soft">
             {cart.map((it) => (
-              <li key={it.product_id} className="py-sm flex items-center gap-md">
+              <li key={it.product_id} className="py-3 first:pt-1 last:pb-0 flex items-center gap-3">
                 <img
                   src={it.thumbnail}
-                  className="w-12 h-12 rounded-sm object-cover bg-surface-strong"
+                  className="w-14 h-14 rounded-[12px] object-cover bg-surface-subtle shrink-0"
                   alt={it.name}
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="text-[14px] leading-[1.25] font-medium text-ink line-clamp-1">
+                  <div className="text-[14px] leading-[1.3] font-bold text-ink line-clamp-2">
                     {it.name}
                   </div>
-                  <div className="text-[13px] leading-[1.23] text-muted">
+                  <div className="text-[12px] text-muted mt-0.5">
                     SL: {it.quantity}
                   </div>
                 </div>
-                <div className="text-[14px] font-semibold text-ink">
+                <div className="text-[14px] font-bold text-brand tabular-nums shrink-0">
                   {formatVND(it.unit_price * it.quantity)}
                 </div>
               </li>
             ))}
           </ul>
-        </Section>
+        </section>
 
         {/* Tóm tắt */}
-        <Section title="Tóm tắt">
-          <div className="space-y-xs text-[14px] leading-[1.43]">
+        <section className="bg-surface rounded-[16px] border border-hairline-soft p-4 shadow-card">
+          <h2 className="text-[15px] font-bold text-ink mb-3">Tóm tắt</h2>
+          <div className="space-y-2 text-[14px] leading-[1.4]">
             <Row label="Tạm tính" value={formatVND(subtotal)} />
             <Row label="Phí vận chuyển" value={formatVND(SHIPPING_FEE)} />
           </div>
-          <div className="mt-sm pt-sm border-t border-hairline-soft flex items-center justify-between">
-            <span className="text-[16px] font-semibold text-ink">Tổng cộng</span>
-            <span className="text-[20px] leading-[1.2] font-bold text-ink tracking-[-0.18px]">
+          <div className="mt-3 pt-3 border-t border-hairline-soft flex items-center justify-between">
+            <span className="text-[15px] font-bold text-ink">Tổng cộng</span>
+            <span className="text-[18px] font-bold text-ink tabular-nums">
               {formatVND(total)}
             </span>
           </div>
-        </Section>
+        </section>
 
         {error && (
-          <div className="mx-xs px-base py-sm rounded-md bg-danger/10 text-danger text-[14px] leading-[1.43]">
+          <div className="px-4 py-3 rounded-[14px] bg-danger-bg text-danger-text text-[13px] leading-[1.45]">
             {error}
           </div>
         )}
       </div>
 
       {/* Sticky CTA */}
-      <div className="fixed bottom-0 inset-x-0 bg-canvas border-t border-hairline px-base pt-md pb-[calc(12px+env(safe-area-inset-bottom))] z-30">
-        <div className="flex items-center gap-md">
-          <div className="flex-1">
-            <div className="text-[12px] leading-[1.18] text-muted">Tổng cộng</div>
-            <div className="text-[18px] leading-[1.25] font-bold text-ink">
+      <div className="fixed bottom-0 inset-x-0 bg-surface border-t border-hairline-soft px-base pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] z-30">
+        <div className="flex items-center gap-4">
+          <div className="flex-1 min-w-0">
+            <div className="text-[12px] text-muted">Tổng cộng</div>
+            <div className="text-[20px] leading-[1.2] font-bold text-ink tabular-nums truncate">
               {formatVND(total)}
             </div>
           </div>
           <Button
             onClick={onPlaceOrder}
-            className="flex-[1.6]"
+            className="flex-[1.3]"
             disabled={submitting || !addressOk}
           >
             {submitting ? (
@@ -258,36 +270,11 @@ export default function CheckoutPage() {
   );
 }
 
-function Section({
-  icon,
-  title,
-  action,
-  children,
-}: {
-  icon?: React.ReactNode;
-  title: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="rounded-md border border-hairline p-base">
-      <div className="flex items-center justify-between mb-sm">
-        <div className="flex items-center gap-sm text-ink">
-          {icon}
-          <h2 className="text-[16px] leading-[1.25] font-semibold">{title}</h2>
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between">
       <span className="text-muted">{label}</span>
-      <span className="text-ink">{value}</span>
+      <span className="font-semibold text-ink tabular-nums">{value}</span>
     </div>
   );
 }

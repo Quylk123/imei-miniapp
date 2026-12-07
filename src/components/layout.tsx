@@ -95,16 +95,20 @@ const Layout = () => {
     <App theme={getSystemInfo().zaloTheme as AppProps["theme"]}>
       <SnackbarProvider>
         <ZMPRouter>
-          <DeepLinkHandler />
-          <PaymentRedirectListener />
-          <AppHeader />
-          <AnimationRoutes>
-            {routes.map((r) => (
-              <Route key={r.path} path={r.path} element={r.element} />
-            ))}
-          </AnimationRoutes>
-          <BottomNav />
-          <PaymentSuccessModal />
+          <div className="vt88-app-shell">
+            <DeepLinkHandler />
+            <PaymentRedirectListener />
+            <AppHeader />
+            <div className="vt88-routes-host">
+              <AnimationRoutes>
+                {routes.map((r) => (
+                  <Route key={r.path} path={r.path} element={r.element} />
+                ))}
+              </AnimationRoutes>
+            </div>
+            <BottomNav />
+            <PaymentSuccessModal />
+          </div>
         </ZMPRouter>
       </SnackbarProvider>
     </App>

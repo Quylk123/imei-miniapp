@@ -31,14 +31,14 @@ const SECTIONS: Section[] = [
   {
     heading: "4. Thanh toán và hoàn tiền",
     body: [
-      "Thanh toán được xử lý qua Zalo Pay (Checkout SDK). Khi giao dịch thành công, gói cước được kích hoạt ngay lập tức.",
+      "Thanh toán được xử lý qua Zalo Checkout. Khi giao dịch thành công, gói cước được kích hoạt ngay lập tức.",
       "Phí gói cước đã thanh toán không được hoàn lại, trừ trường hợp dịch vụ bị lỗi từ phía nhà cung cấp và có xác nhận từ đội hỗ trợ.",
     ],
   },
   {
     heading: "5. Trách nhiệm và giới hạn",
     body: [
-      "Chúng tôi cố gắng duy trì dịch vụ ổn định nhưng không đảm bảo dịch vụ không có gián đoạn, lỗi hoặc gián đoạn từ phía nhà mạng.",
+      "Chúng tôi cố gắng duy trì dịch vụ ổn định nhưng không đảm bảo dịch vụ không có gián đoạn hoặc lỗi từ phía nhà mạng.",
       "Chúng tôi không chịu trách nhiệm cho thiệt hại gián tiếp phát sinh do mất kết nối SIM, miễn là chúng tôi đã thực hiện các biện pháp khắc phục hợp lý trong thời gian thông báo.",
     ],
   },
@@ -58,40 +58,26 @@ const SECTIONS: Section[] = [
 
 export default function TermsPage() {
   return (
-    <Page>
-      <div className="space-y-lg pb-lg">
-        <header>
-          <h1 className="text-[22px] leading-[1.18] font-semibold text-ink tracking-[-0.18px]">
-            Điều khoản sử dụng
-          </h1>
-          <p className="mt-xxs text-[13px] leading-[1.23] text-muted">
-            Cập nhật lần cuối: {LAST_UPDATED}
-          </p>
-        </header>
-
-        <div className="rounded-md border border-hairline p-base">
-          <p className="text-[14px] leading-[1.5] text-body">
-            Vui lòng đọc kỹ trước khi sử dụng dịch vụ SIM 5G. Bằng việc tiếp tục
-            dùng ứng dụng, bạn đồng ý ràng buộc bởi các điều khoản sau.
+    <Page noBottomNavSpace>
+      <div className="space-y-4 pb-6">
+        <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-2">
+          <h1 className="text-[20px] font-bold text-ink">Điều khoản sử dụng</h1>
+          <div className="text-[12px] text-muted">Cập nhật lần cuối: {LAST_UPDATED}</div>
+          <p className="text-[13px] leading-[1.55] text-body pt-2 border-t border-hairline-soft">
+            Vui lòng đọc kỹ trước khi sử dụng dịch vụ SIM 5G. Bằng việc tiếp tục dùng
+            ứng dụng, bạn đồng ý ràng buộc bởi các điều khoản sau.
           </p>
         </div>
 
-        <div className="space-y-md">
+        <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-4">
           {SECTIONS.map((s) => (
-            <section key={s.heading}>
-              <h2 className="text-[15px] leading-[1.33] font-semibold text-ink">
-                {s.heading}
-              </h2>
-              <div className="mt-xs space-y-xs">
-                {s.body.map((p, i) => (
-                  <p
-                    key={i}
-                    className="text-[14px] leading-[1.5] text-body"
-                  >
-                    {p}
-                  </p>
-                ))}
-              </div>
+            <section key={s.heading} className="space-y-1.5">
+              <h2 className="text-[14px] font-bold text-ink">{s.heading}</h2>
+              {s.body.map((p, i) => (
+                <p key={i} className="text-[13px] leading-[1.55] text-body">
+                  {p}
+                </p>
+              ))}
             </section>
           ))}
         </div>

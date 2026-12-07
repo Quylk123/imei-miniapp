@@ -2,6 +2,13 @@
 // Supabase Data Layer for Mini App
 // ============================================
 
+import {
+  getDevPreviewAffiliateData,
+  getDevPreviewCommissions,
+  getDevPreviewTransferRequests,
+  getDevPreviewTutorialVideos,
+  isDevPreviewEnabled,
+} from "@/lib/dev-preview";
 import { supabase } from "@/lib/supabase";
 import type {
   Banner,
@@ -14,6 +21,7 @@ import type {
   PackageHistoryEntry,
   Product,
   ShippingAddress,
+  TutorialVideo,
 } from "@/types";
 
 // ── Banners ─────────────────────────────────────────────────────────────────
@@ -82,6 +90,7 @@ export async function fetchProducts(): Promise<Product[]> {
     reviews_count: p.reviews_count ?? undefined,
     is_featured: p.is_featured ?? false,
     stock_quantity: Number(p.stock_quantity ?? 0),
+    affiliate_commission: Number(p.affiliate_commission ?? 0),
   }));
 }
 
@@ -119,6 +128,7 @@ export async function fetchProductById(id: string): Promise<Product | null> {
     reviews_count: p.reviews_count ?? undefined,
     is_featured: (p as any).is_featured ?? false,
     stock_quantity: Number((p as any).stock_quantity ?? 0),
+    affiliate_commission: Number((p as any).affiliate_commission ?? 0),
   };
 }
 
@@ -369,6 +379,9 @@ export async function fetchIMEIByNumber(imeiNumber: string): Promise<IMEI | null
 
 // ── Update customer note ────────────────────────────────────────────────────
 export async function updateCustomerNote(imeiId: string, note: string | null) {
+  if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    return;
+  }
   const { error } = await supabase
     .from("imeis")
     .update({ customer_note: note ? note.trim() : null } as any)
@@ -498,6 +511,9 @@ export async function requestIMEITransfer(
 }
 
 export async function fetchMyTransferRequests(): Promise<MyTransferRequest[]> {
+  if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    return getDevPreviewTransferRequests();
+  }
   const { data, error } = await supabase.rpc("get_my_transfer_requests");
   if (error) throw new Error(error.message);
   return Array.isArray(data) ? (data as MyTransferRequest[]) : [];
@@ -572,6 +588,9 @@ import type {
 export async function fetchAffiliateData(
   customerId: string,
 ): Promise<{ stats: AffiliateStats; referees: Referral[] }> {
+  if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    return getDevPreviewAffiliateData();
+  }
   // 1. My referees (people I referred)
   const { data: referralRows } = await supabase
     .from("referrals")
@@ -683,6 +702,9 @@ export async function fetchAffiliateData(
 export async function fetchCommissions(
   customerId: string,
 ): Promise<AffiliateCommission[]> {
+  if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    return getDevPreviewCommissions();
+  }
   // Get all my referral IDs first
   const { data: referralRows } = await supabase
     .from("referrals")
@@ -741,6 +763,44 @@ export async function fetchCommissions(
       approved_at: c.approved_at ?? undefined,
     };
   });
+}
+
+// ── Tutorial Videos ─────────────────────────────────────────────────────────
+export async function fetchTutorialVideos(): Promise<TutorialVideo[]> {
+  const { data, error } = await (supabase as any)
+    .from("tutorial_videos")
+    .select("id, title, description, category, video_url, thumbnail_url, is_featured, sort_order")
+    .eq("is_active", true)
+    .order("is_featured", { ascending: false })
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    // Graceful empty list before migration 20261207204500_tutorial_videos.sql is applied
+    if (error.code === "42P01" || error.code === "PGRST205") {
+      return import.meta.env.DEV && isDevPreviewEnabled()
+        ? getDevPreviewTutorialVideos()
+        : [];
+    }
+    throw error;
+  }
+
+  const rows = (data ?? []).map((v: any) => ({
+    id: v.id,
+    title: v.title,
+    description: v.description ?? null,
+    category: v.category ?? "Quản lý SIM và đơn hàng",
+    video_url: v.video_url,
+    thumbnail_url: v.thumbnail_url ?? null,
+    is_featured: Boolean(v.is_featured),
+    sort_order: Number(v.sort_order ?? 0),
+  }));
+
+  if (rows.length === 0 && import.meta.env.DEV && isDevPreviewEnabled()) {
+    return getDevPreviewTutorialVideos();
+  }
+
+  return rows;
 }
 
 

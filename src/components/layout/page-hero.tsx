@@ -1,43 +1,45 @@
 import type { ReactNode } from "react";
 
-// Vùng "..." × native của Zalo Mini App nằm cố định góc trên phải. Mọi hero
-// phải chừa đủ chỗ bên phải, nếu không title/action sẽ bị nút che.
-// Giữ trùng giá trị với AppHeader để hành vi nhất quán giữa tab và flow page.
 const ZALO_ACTION_RESERVED = 96;
-// Trên Android với statusBar="transparent", env(safe-area-inset-top) = 0 nên
-// nếu chỉ có fallback nhỏ (vd 12px), title sẽ bị status bar (1:47, signal,
-// pin) đè lên. 32  px tương đương chiều cao status bar tối thiểu — khớp pattern
-// zmp-ui Header (`safe-area-inset-top + 32 px`). iOS notch tự override qua env().
 const SAFE_TOP = "max(env(safe-area-inset-top), 32px)";
 
 interface Props {
-  /** Hàng tiêu đề lớn — display-lg (22px/500). Để trống nếu hero chỉ chứa custom children. */
+  /** Hàng tiêu đề — VT88 20px Bold. Để trống nếu hero chỉ chứa leading/children. */
   title?: ReactNode;
-  /** Dòng phụ dưới title — caption muted. */
+  /** Dòng phụ dưới title. */
   subtitle?: ReactNode;
-  /** Slot phải, cùng hàng với title (vd avatar nhỏ, link "Xem tất cả"). */
+  /** Slot trái cùng hàng với title (vd logo brand hoặc nút back). */
+  leading?: ReactNode;
+  /** Slot phải cùng hàng với title (vd nút tìm kiếm tròn). */
   trailing?: ReactNode;
   /** Hàng dưới title (search pill, filter chips…). */
   children?: ReactNode;
-  /** Loại bỏ padding bottom mặc định (12px) — dùng khi hero liền mạch với content. */
+  /** Loại bỏ padding bottom mặc định (12px). */
   flush?: boolean;
+  /** Variant nền header: surface (#FFFFFF) hoặc brand (#073775). */
+  variant?: "surface" | "brand";
 }
 
-/**
- * Hero zone cho tab page (Home / My IMEI / Cart / Orders / Account).
- *
- * Khác AppHeader ở chỗ:
- *   - Không sticky → cuộn cùng content, cảm giác thoáng kiểu Airbnb.
- *   - Title lớn (display-lg) thay vì 16px của header flow.
- *   - Vẫn chừa 96px bên phải cho nút Zalo native (cùng giá trị AppHeader).
- *
- * Nền canvas (trắng) khớp với app-config textColor.light="black" → icon "..."
- * × native là đen trên trắng, contrast tốt.
- */
-export default function PageHero({ title, subtitle, trailing, children, flush }: Props) {
+export default function PageHero({
+  title,
+  subtitle,
+  leading,
+  trailing,
+  children,
+  flush,
+  variant = "surface",
+}: Props) {
+  const isBrand = variant === "brand";
+
   return (
     <header
-      className="bg-canvas"
+      className={
+        `sticky top-0 z-20 shrink-0 ${
+          isBrand
+            ? "bg-brand-strong text-white"
+            : "bg-surface text-ink border-b border-hairline-soft"
+        }`
+      }
       style={{
         paddingTop: SAFE_TOP,
         paddingRight: `${ZALO_ACTION_RESERVED}px`,
@@ -45,28 +47,36 @@ export default function PageHero({ title, subtitle, trailing, children, flush }:
         paddingBottom: flush ? 0 : 12,
       }}
     >
-      {(title || trailing) && (
-        // minHeight 44 chỉ áp khi có trailing (đảm bảo hit-target cho avatar/
-        // action button cùng hàng). Khi chỉ có title, để chiều cao tự nhiên
-        // theo line-height — tránh gap thừa giữa title và subtitle.
+      {(leading || title || trailing) && (
         <div
           className="flex items-center gap-sm"
-          style={trailing ? { minHeight: 44 } : undefined}
+          style={trailing || leading ? { minHeight: 44 } : undefined}
         >
-          {title && (
-            <h1 className="flex-1 min-w-0 text-[22px] leading-[1.18] font-semibold text-ink tracking-[-0.32px] truncate">
+          {leading && <div className="shrink-0">{leading}</div>}
+          {title ? (
+            <h1
+              className={`flex-1 min-w-0 text-[20px] leading-[1.3] font-bold tracking-[-0.2px] truncate ${
+                isBrand ? "text-white" : "text-ink"
+              }`}
+            >
               {title}
             </h1>
+          ) : (
+            <div className="flex-1 min-w-0" />
           )}
           {trailing && <div className="shrink-0">{trailing}</div>}
         </div>
       )}
       {subtitle && (
-        <p className="mt-xxs text-[14px] leading-[1.43] text-muted">
+        <p
+          className={`mt-xxs text-[13px] leading-[1.4] ${
+            isBrand ? "text-white/80" : "text-muted"
+          }`}
+        >
           {subtitle}
         </p>
       )}
-      {children && <div className={title || subtitle ? "mt-base" : ""}>{children}</div>}
+      {children && <div className={leading || title || subtitle ? "mt-md" : ""}>{children}</div>}
     </header>
   );
 }

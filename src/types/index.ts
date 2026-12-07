@@ -69,6 +69,8 @@ export interface Product {
   is_featured?: boolean;
   /** Tồn kho từ Pancake. 0 = hết hàng, không cho đặt. */
   stock_quantity: number;
+  /** Phần trăm hoa hồng affiliate (0-100) của sản phẩm. */
+  affiliate_commission?: number;
 }
 
 export type PackageType = "trial" | "renewal" | "lifetime" | "fixed_expiry";
@@ -228,11 +230,22 @@ export interface AffiliateStats {
   referrer?: { name: string; avatar_url?: string };
 }
 
+export interface TutorialVideo {
+  id: string;
+  title: string;
+  description?: string | null;
+  category: string;
+  video_url: string;
+  thumbnail_url?: string | null;
+  is_featured: boolean;
+  sort_order: number;
+}
+
 export const IMEI_BADGE: Record<IMEIStatus, StatusBadgeMeta> = {
-  new: { label: "Mới", textColor: "#3b4c8a", bgColor: "rgba(110,123,255,0.15)" },
-  sold: { label: "Đã bán", textColor: "#7a4f00", bgColor: "rgba(245,166,35,0.15)" },
-  activated: { label: "Đang dùng", textColor: "#0d7a4a", bgColor: "rgba(62,207,142,0.18)" },
-  pending_activation: { label: "Chờ kích hoạt", textColor: "#5a3aa6", bgColor: "rgba(167,139,250,0.18)" },
-  locked: { label: "Hết hạn", textColor: "#8e2020", bgColor: "rgba(229,72,77,0.15)" },
-  recalled: { label: "Đã huỷ", textColor: "#555555", bgColor: "rgba(137,137,137,0.18)" },
+  new: { label: "Mới", textColor: "#073775", bgColor: "#E7F2FF" },
+  sold: { label: "Đã bán", textColor: "#8C3707", bgColor: "#FFF1E4" },
+  activated: { label: "Đang dùng", textColor: "#15613C", bgColor: "#E4F5EB" },
+  pending_activation: { label: "Chờ kích hoạt", textColor: "#073775", bgColor: "#E7F2FF" },
+  locked: { label: "Hết hạn", textColor: "#A6262F", bgColor: "#FDEBEA" },
+  recalled: { label: "Đã huỷ", textColor: "#53647C", bgColor: "#E9EFF6" },
 };

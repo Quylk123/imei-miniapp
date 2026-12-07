@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 
 interface Props {
   open: boolean;
@@ -12,9 +12,8 @@ interface Props {
 }
 
 /**
- * Bottom sheet — slide-up từ đáy, backdrop scrim rgba(0,0,0,0.5),
- * panel canvas trắng, bo `rounded.lg` 20px ở 2 góc trên.
- * Tuân thủ DESIGN.md "Modal scrim" + "rounded.lg".
+ * Bottom sheet — slide-up từ đáy, backdrop scrim rgba(16, 39, 71, 0.5),
+ * panel nền trắng (`bg-surface`), bo tròn 24px ở 2 góc trên.
  */
 export default function Sheet({
   open,
@@ -26,18 +25,32 @@ export default function Sheet({
 }: Props) {
   const [mounted, setMounted] = useState(open);
   const [show, setShow] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) {
       setMounted(true);
-      // mount → next tick → slide-up
-      requestAnimationFrame(() => setShow(true));
-    } else {
-      setShow(false);
-      const t = setTimeout(() => setMounted(false), 220);
-      return () => clearTimeout(t);
+      return undefined;
     }
+    setShow(false);
+    const t = setTimeout(() => setMounted(false), 300);
+    return () => clearTimeout(t);
   }, [open]);
+
+  useEffect(() => {
+    if (!mounted || !open) return undefined;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      // Force initial off-screen transform paint before transitioning in
+      panelRef.current?.getBoundingClientRect();
+      raf2 = requestAnimationFrame(() => setShow(true));
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [mounted, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -57,20 +70,21 @@ export default function Sheet({
       <div
         aria-hidden
         onClick={() => maskClosable && onClose()}
-        className={`absolute inset-0 bg-black/50 transition-opacity duration-200 ${show ? "opacity-100" : "opacity-0"}`}
+        className={`absolute inset-0 bg-ink/50 backdrop-blur-[2px] transition-opacity duration-300 ease-out ${show ? "opacity-100" : "opacity-0"}`}
       />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
-        className={`absolute left-0 right-0 bottom-0 bg-canvas rounded-t-lg shadow-card transition-transform duration-200 ease-out ${show ? "translate-y-0" : "translate-y-full"}`}
+        className={`absolute left-0 right-0 bottom-0 bg-surface rounded-t-[24px] shadow-float will-change-transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${show ? "translate-y-0" : "translate-y-full"}`}
       >
         {handle && (
           <div className="flex justify-center pt-md pb-xs">
-            <div className="w-9 h-1 rounded-full bg-hairline" />
+            <div className="w-10 h-1 rounded-full bg-hairline" />
           </div>
         )}
         {title && (
-          <div className="px-base pb-md text-[20px] leading-[1.2] font-semibold text-ink tracking-[-0.18px]">
+          <div className="px-base pb-md text-[18px] leading-[1.3] font-bold text-ink tracking-[-0.2px]">
             {title}
           </div>
         )}

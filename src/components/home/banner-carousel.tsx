@@ -6,10 +6,6 @@ interface Props {
   banners: Banner[];
 }
 
-/**
- * Snap-scrolling banner: ảnh full-bleed bo `rounded.md`, autoplay 4s,
- * dot indicators ở dưới (giống image carousel của property card).
- */
 export default function BannerCarousel({ banners }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
@@ -54,7 +50,9 @@ export default function BannerCarousel({ banners }: Props) {
           <div
             key={b.id}
             onClick={() => handleClick(b)}
-            className={`snap-start shrink-0 w-full relative rounded-md overflow-hidden aspect-[16/9] bg-surface-strong ${b.link_url ? "cursor-pointer" : ""}`}
+            className={`snap-start shrink-0 w-full relative rounded-[20px] overflow-hidden aspect-[16/9] bg-brand-strong shadow-card ${
+              b.link_url ? "cursor-pointer" : ""
+            }`}
           >
             <img
               src={b.image_url}
@@ -63,15 +61,15 @@ export default function BannerCarousel({ banners }: Props) {
             />
             {(b.title || b.subtitle) && (
               <>
-                <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-ink/70 via-ink/20 to-transparent" />
                 <div className="absolute bottom-base left-base right-base text-white">
                   {b.title && (
-                    <div className="text-[20px] leading-[1.2] font-semibold tracking-[-0.18px]">
+                    <div className="text-[20px] leading-[1.3] font-bold tracking-[-0.2px]">
                       {b.title}
                     </div>
                   )}
                   {b.subtitle && (
-                    <div className="text-[14px] leading-[1.43] mt-xxs opacity-90">
+                    <div className="text-[13px] leading-[1.4] mt-0.5 text-white/90">
                       {b.subtitle}
                     </div>
                   )}
@@ -82,11 +80,13 @@ export default function BannerCarousel({ banners }: Props) {
         ))}
       </div>
       {banners.length > 1 && (
-        <div className="flex justify-center gap-[6px] mt-sm">
+        <div className="flex justify-center gap-1.5 mt-2">
           {banners.map((_, i) => (
             <span
               key={i}
-              className={`h-[6px] rounded-full transition-all ${i === active ? "w-4 bg-ink" : "w-[6px] bg-hairline"}`}
+              className={`h-1.5 rounded-full transition-all ${
+                i === active ? "w-5 bg-brand" : "w-1.5 bg-hairline"
+              }`}
             />
           ))}
         </div>

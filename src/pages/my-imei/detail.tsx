@@ -1,6 +1,15 @@
-import { ArrowRight2, Edit2, Headphone, InfoCircle, TickCircle, Warning2 } from "iconsax-react";
+import {
+  ArrowRight2,
+  Edit2,
+  Headphone,
+  InfoCircle,
+  ScanBarcode,
+  Simcard1,
+  TickCircle,
+  Warning2,
+} from "iconsax-react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import StatusBadge from "@/components/imei/status-badge";
@@ -14,13 +23,8 @@ import { openSupportChat } from "@/lib/support";
 import { customerAtom, myImeisAtom, packagesAtom, refreshCustomerDataAtom } from "@/state/atoms";
 import type { IMEI } from "@/types";
 
-// ── Recall thresholds (theo spec transitions) ──
-// T4: activated → locked tại expiry_date.
-// T6: pending_activation → recalled sau 60 ngày từ linked_at nếu không kích hoạt.
-// T7: locked → recalled sau 60 ngày từ expiry_date nếu không gia hạn.
 const PENDING_GRACE_DAYS = 60;
 const LOCKED_GRACE_DAYS = 60;
-// Ngưỡng tone cho cả expiry và recall countdown.
 const WARN_DAYS = 30;
 const DANGER_DAYS = 7;
 
@@ -32,14 +36,9 @@ interface TimelineMessage {
   secondary?: string;
 }
 
-/** Số ngày trôi qua từ một ISO date đến hiện tại (làm tròn xuống). */
 const daysSince = (iso: string) =>
   Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
 
-/**
- * Chọn tone + thông điệp theo status. Trả null khi không cần cảnh báo
- * (vd activated còn nhiều ngày, sold/new/missing data).
- */
 function getTimeline(imei: IMEI): TimelineMessage | null {
   if (imei.status === "activated" && imei.expiry_date) {
     const days = daysUntil(imei.expiry_date);
@@ -64,15 +63,15 @@ function getTimeline(imei: IMEI): TimelineMessage | null {
         secondary: `Hết hạn ${formatExpiry(imei.expiry_date)}. Gia hạn sớm để duy trì dịch vụ.`,
       };
     }
-    return null; // còn nhiều ngày — không cần cảnh báo riêng, để package card tự thông tin.
+    return null;
   }
 
   if (imei.status === "pending_activation") {
     if (!imei.linked_at) {
       return {
         tone: "info",
-        primary: "Chọn gói cước để bắt đầu sử dụng",
-        secondary: "Vui lòng chọn gói cước để bắt đầu sử dụng.",
+        primary: "Kích hoạt gói cước để bắt đầu sử dụng",
+        secondary: "Vui lòng kích hoạt gói cước để bắt đầu sử dụng.",
       };
     }
     const left = PENDING_GRACE_DAYS - daysSince(imei.linked_at);
@@ -87,20 +86,20 @@ function getTimeline(imei: IMEI): TimelineMessage | null {
       return {
         tone: "danger",
         primary: `Sắp bị thu hồi · còn ${left} ngày`,
-        secondary: `SIM sẽ tự động thu hồi nếu không chọn gói trong ${left} ngày tới.`,
+        secondary: `SIM sẽ tự động thu hồi nếu không kích hoạt gói trong ${left} ngày tới.`,
       };
     }
     if (left <= WARN_DAYS) {
       return {
         tone: "warning",
         primary: `Còn ${left} ngày để kích hoạt`,
-        secondary: `SIM sẽ tự động thu hồi sau ${PENDING_GRACE_DAYS} ngày kể từ liên kết nếu không chọn gói.`,
+        secondary: `SIM sẽ tự động thu hồi sau ${PENDING_GRACE_DAYS} ngày kể từ liên kết nếu không kích hoạt.`,
       };
     }
     return {
       tone: "info",
       primary: `Còn ${left} ngày để kích hoạt`,
-      secondary: "Vui lòng chọn gói cước để bắt đầu sử dụng.",
+      secondary: "Kích hoạt gói cước để bắt đầu sử dụng dịch vụ.",
     };
   }
 
@@ -146,35 +145,23 @@ function getTimeline(imei: IMEI): TimelineMessage | null {
   return null;
 }
 
-// Tone palette — info dùng surface trung tính, warning dùng amber (mượn từ
-// IMEI_BADGE.sold), danger dùng red theme có sẵn (--danger).
-const toneStyle: Record<Tone, { wrap: string; icon: string }> = {
-  info: {
-    wrap: "bg-surface-soft border border-hairline-soft text-ink",
-    icon: "text-muted",
-  },
-  warning: {
-    wrap: "bg-[rgba(245,166,35,0.08)] border border-[rgba(245,166,35,0.30)] text-[#7a4f00]",
-    icon: "text-[#7a4f00]",
-  },
-  danger: {
-    wrap: "bg-danger/5 border border-danger/30 text-danger",
-    icon: "text-danger",
-  },
+const toneStyle: Record<Tone, string> = {
+  info: "bg-info-bg text-info-text",
+  warning: "bg-warning-bg text-warning-text",
+  danger: "bg-danger-bg text-danger-text",
 };
 
 function TimelineCard({ tone, primary, secondary }: TimelineMessage) {
-  const s = toneStyle[tone];
   const Icon = tone === "info" ? InfoCircle : Warning2;
   return (
-    <section className={`rounded-md p-base flex gap-sm ${s.wrap}`}>
-      <span className={`shrink-0 ${s.icon}`}>
-        <Icon size={20} variant="Bold" />
+    <section className={`rounded-[16px] p-4 flex gap-3 ${toneStyle[tone]}`}>
+      <span className="shrink-0 mt-0.5">
+        <Icon size={20} variant="Linear" />
       </span>
       <div className="flex-1 min-w-0">
-        <div className="text-[14px] leading-[1.43] font-semibold">{primary}</div>
+        <div className="text-[14px] leading-[1.35] font-bold">{primary}</div>
         {secondary && (
-          <p className="text-[13px] leading-[1.38] text-body mt-xxs">{secondary}</p>
+          <p className="text-[12px] leading-[1.45] opacity-90 mt-1">{secondary}</p>
         )}
       </div>
     </section>
@@ -204,28 +191,33 @@ function SimQrCard({ imeiNumber }: { imeiNumber: string }) {
   }, [imeiNumber]);
 
   return (
-    <section className="mt-base space-y-sm rounded-md border border-hairline p-base text-center">
-      <div className="text-left">
-        <h2 className="text-[16px] font-semibold text-ink">Mã QR của SIM</h2>
-        <p className="text-[13px] text-muted mt-xxs">
-          Đưa mã này để người nhận quét khi cần gửi yêu cầu chuyển chủ SIM hoặc tra cứu nhanh.
-        </p>
+    <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-3">
+      <div className="flex items-center gap-2.5">
+        <span className="w-8 h-8 rounded-[10px] bg-brand-soft text-brand flex items-center justify-center shrink-0">
+          <ScanBarcode size={18} variant="Linear" />
+        </span>
+        <h2 className="text-[15px] font-bold text-ink">Mã QR của SIM</h2>
       </div>
-      <div className="mx-auto w-[200px] h-[200px] rounded-md border border-hairline-soft bg-white flex items-center justify-center p-sm">
-        {qrUrl ? (
-          <img
-            src={qrUrl}
-            alt={`Mã QR của SIM ${displayImei(imeiNumber)}`}
-            className="w-full h-full object-contain"
-          />
-        ) : error ? (
-          <span className="text-[12px] text-muted">Không tạo được mã QR</span>
-        ) : (
-          <span className="w-5 h-5 border-2 border-brand/30 border-t-brand rounded-full animate-spin" />
-        )}
-      </div>
-      <div className="font-mono text-[13px] font-medium text-ink">
-        imei: {displayImei(imeiNumber)}
+      <p className="text-[13px] leading-[1.45] text-muted">
+        Người nhận quét mã để tra cứu SIM hoặc gửi yêu cầu chuyển chủ.
+      </p>
+      <div className="rounded-[18px] bg-brand-soft/65 p-5 flex flex-col items-center">
+        <div className="w-[180px] h-[180px] rounded-[16px] bg-surface shadow-card flex items-center justify-center p-2.5">
+          {qrUrl ? (
+            <img
+              src={qrUrl}
+              alt={`Mã QR của SIM ${displayImei(imeiNumber)}`}
+              className="w-full h-full object-contain"
+            />
+          ) : error ? (
+            <span className="text-[12px] text-muted">Không tạo được mã QR</span>
+          ) : (
+            <span className="w-5 h-5 border-2 border-brand/30 border-t-brand rounded-full animate-spin" />
+          )}
+        </div>
+        <div className="mt-3 font-mono text-[12px] font-semibold text-brand-strong">
+          imei: {displayImei(imeiNumber)}
+        </div>
       </div>
     </section>
   );
@@ -241,19 +233,29 @@ export default function ImeiDetailPage() {
   const customer = useAtomValue(customerAtom);
   const imei = imeis.find((i) => i.id === imeiId && i.status !== "recalled");
 
-  // Customer note editing state
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [tempNote, setTempNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
+  const noteInputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (customer && imeiId) void refreshCustomerData();
   }, [customer, imeiId, refreshCustomerData]);
 
+  useEffect(() => {
+    if (!isEditingNote) return;
+    const timer = setTimeout(() => {
+      noteInputRef.current?.focus({ preventScroll: true });
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [isEditingNote]);
+
   if (!imei) {
     return (
-      <Page>
-        <div className="py-xxl text-center text-muted">Không tìm thấy SIM.</div>
+      <Page noBottomNavSpace>
+        <div className="py-xxl text-center text-[14px] text-muted">
+          Không tìm thấy SIM.
+        </div>
       </Page>
     );
   }
@@ -262,8 +264,6 @@ export default function ImeiDetailPage() {
   const timeline = getTimeline(imei);
   const targetPackage = resolveTargetPackage(imei, allPackages, { isProxy: false });
 
-  // Sticky CTA chỉ ở trạng thái cần action và còn gói khả dụng.
-  // recalled là terminal state — không thể gia hạn/kích hoạt nữa, ẩn CTA.
   const needsAction = imei.status === "pending_activation" || imei.status === "locked";
   const canCheckout = needsAction && Boolean(targetPackage);
   const ctaLabel =
@@ -290,7 +290,6 @@ export default function ImeiDetailPage() {
     try {
       const trimmed = tempNote.trim() || null;
       await updateCustomerNote(imei.id, trimmed);
-      // Optimistic update atom
       setImeis((prev) =>
         prev.map((i) =>
           i.id === imei.id ? { ...i, customer_note: trimmed ?? undefined } : i,
@@ -304,180 +303,241 @@ export default function ImeiDetailPage() {
     }
   };
 
+  const isActivatedWithPackage =
+    imei.status === "activated" && Boolean(imei.active_package_name);
+  const showTimelineBanner =
+    timeline && !(isActivatedWithPackage && remaining <= WARN_DAYS);
+
+  const metricToneBg =
+    remaining <= DANGER_DAYS
+      ? "bg-danger-bg text-danger-text"
+      : remaining <= WARN_DAYS
+        ? "bg-warning-bg text-warning-text"
+        : "bg-success-bg text-success-text";
+
   return (
-    <Page>
-      <div className={canCheckout ? "pb-[calc(96px+env(safe-area-inset-bottom))]" : ""}>
-        {/* IMEI header */}
-        <section className="rounded-md border border-hairline p-base">
-          <StatusBadge status={imei.status} />
-          <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted mt-md">
-            Mã IMEI
-          </div>
-          <div className="text-[20px] leading-[1.2] font-semibold text-ink tabular-nums tracking-[-0.18px] mt-xxs break-all">
-            IMEI: {displayImei(imei.imei_number)}
-          </div>
-        </section>
+    <Page noBottomNavSpace>
+      <div className={`space-y-4 ${canCheckout ? "pb-[calc(96px+env(safe-area-inset-bottom))]" : "pb-6"}`}>
+        {/* Blue Gradient IMEI Hero Card */}
+        <section className="vt88-hero-gradient rounded-[20px] p-5 text-white relative overflow-hidden shadow-card">
+          <div className="pointer-events-none absolute -right-10 -top-10 w-40 h-40 rounded-full border border-white/10" />
+          <div className="pointer-events-none absolute -right-4 -top-4 w-28 h-28 rounded-full border border-white/15" />
 
-        {/* Sản phẩm liên kết — hiện cho IMEI mới (đã chọn product khi link).
-            IMEI cũ (legacy, chưa migrate) có product_name=undefined → ẩn card. */}
-        {imei.product_name && (
-          <section className="mt-base rounded-md border border-hairline p-base">
-            <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
-              SIM sử dụng cho thiết bị
+          <div className="relative flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="w-9 h-9 rounded-[10px] bg-surface text-brand flex items-center justify-center shrink-0">
+                <Simcard1 size={18} variant="Linear" />
+              </span>
+              <span className="text-[13px] font-semibold text-white/90">Mã IMEI</span>
             </div>
-            <div className="text-[16px] leading-[1.25] font-semibold text-ink mt-xxs">
-              {imei.product_name}
-            </div>
-          </section>
-        )}
-
-        {/* Ghi chú khách hàng — editable */}
-        <section className="mt-base rounded-md border border-hairline p-base">
-          <div className="flex items-center justify-between">
-            <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
-              Ghi chú của tôi
-            </div>
-            {!isEditingNote && (
-              <button
-                type="button"
-                onClick={startEditNote}
-                className="flex items-center gap-xxs text-[12px] text-primary"
-              >
-                <Edit2 size={14} variant="Linear" />
-                {imei.customer_note ? "Sửa" : "Thêm"}
-              </button>
-            )}
+            <StatusBadge status={imei.status} />
           </div>
 
-          {isEditingNote ? (
-            <div className="mt-sm">
-              <textarea
-                value={tempNote}
-                onChange={(e) => setTempNote(e.target.value)}
-                maxLength={CUSTOMER_NOTE_MAX}
-                placeholder="Nhập ghi chú cho SIM này..."
-                rows={3}
-                className="w-full text-[14px] leading-[1.4] bg-surface-soft border border-hairline-soft rounded-md p-sm resize-none focus:outline-none focus:border-primary"
-                disabled={savingNote}
-                autoFocus
-              />
-              <div className="flex items-center justify-between mt-xs">
-                <span className="text-[11px] text-muted">
-                  {tempNote.length}/{CUSTOMER_NOTE_MAX}
-                </span>
-                <div className="flex gap-xs">
-                  <button
-                    type="button"
-                    onClick={cancelEditNote}
-                    disabled={savingNote}
-                    className="text-[13px] text-muted px-sm py-xxs"
-                  >
-                    Huỷ
-                  </button>
-                  <button
-                    type="button"
-                    onClick={saveNote}
-                    disabled={savingNote}
-                    className="flex items-center gap-xxs text-[13px] font-semibold text-primary px-sm py-xxs disabled:opacity-50"
-                  >
-                    {savingNote ? (
-                      <span className="inline-block w-[14px] h-[14px] border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
-                    ) : (
-                      <TickCircle size={14} variant="Bold" />
-                    )}
-                    Lưu
-                  </button>
-                </div>
+          <div className="relative mt-3.5 text-[22px] leading-[1.2] font-bold font-mono tracking-[0.5px] tabular-nums break-all">
+            {displayImei(imei.imei_number)}
+          </div>
+
+          {imei.product_name && (
+            <div className="relative mt-3.5 pt-3 border-t border-white/20">
+              <div className="text-[11px] font-medium text-white/75">
+                Thiết bị sử dụng SIM
               </div>
-            </div>
-          ) : (
-            <div className="text-[14px] leading-[1.4] mt-xxs whitespace-pre-wrap">
-              {imei.customer_note ? (
-                <span className="text-ink">{imei.customer_note}</span>
-              ) : (
-                <span className="text-muted italic">Chưa có ghi chú</span>
-              )}
+              <div className="text-[14px] font-bold text-white mt-0.5">
+                {imei.product_name}
+              </div>
             </div>
           )}
         </section>
 
-        {/* Timeline / cảnh báo theo status */}
-        {timeline && (
-          <div className="mt-base">
-            <TimelineCard {...timeline} />
-          </div>
-        )}
-
-        {/* Gói đang dùng — chỉ activated. Hiển thị bên dưới cảnh báo (nếu có)
-            để user thấy context "đang dùng gì" sau khi đọc cảnh báo "sắp hết". */}
-        {imei.status === "activated" && imei.active_package_name && (
-          <section className="mt-base rounded-md bg-surface-soft p-base">
-            <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
-              Gói đang sử dụng
-            </div>
-            <div className="text-[20px] leading-[1.2] font-semibold text-ink mt-xxs tracking-[-0.18px]">
-              {imei.active_package_name}
-            </div>
-            <div className="mt-sm flex items-center justify-between">
-              <span className="text-[14px] leading-[1.43] text-muted">Còn lại</span>
-              <span className="text-[16px] leading-[1.25] font-semibold text-ink">
-                {remaining > 0 ? `${remaining} ngày` : "Hết hạn"}
-              </span>
-            </div>
-            <div className="mt-xs flex items-center justify-between">
-              <span className="text-[14px] leading-[1.43] text-muted">Ngày hết hạn</span>
-              <span className="text-[16px] leading-[1.25] font-medium text-ink">
-                {formatExpiry(imei.expiry_date)}
-              </span>
-            </div>
-            {remaining <= 90 && targetPackage && (
-              <div className="mt-md">
-                <Button fullWidth onClick={goCheckout}>
-                  Gia hạn sớm
-                </Button>
+        {/* Gói đang sử dụng */}
+        {isActivatedWithPackage && (
+          <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-3">
+            <div>
+              <div className="text-[12px] font-medium text-muted">Gói đang sử dụng</div>
+              <div className="text-[18px] leading-[1.3] font-bold text-ink mt-0.5">
+                {imei.active_package_name}
               </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className={`rounded-[14px] p-3 ${metricToneBg}`}>
+                <div className="text-[11px] font-semibold opacity-85">Còn lại</div>
+                <div className="text-[18px] font-bold tabular-nums mt-0.5">
+                  {remaining > 36500
+                    ? "Trọn đời"
+                    : remaining > 0
+                      ? `${remaining} ngày`
+                      : "Hết hạn"}
+                </div>
+              </div>
+              <div className="rounded-[14px] p-3 bg-surface-subtle text-ink">
+                <div className="text-[11px] font-semibold text-muted">Ngày hết hạn</div>
+                <div className="text-[18px] font-bold tabular-nums mt-0.5">
+                  {remaining > 36500 ? "Vĩnh viễn" : formatExpiry(imei.expiry_date)}
+                </div>
+              </div>
+            </div>
+
+            {remaining <= WARN_DAYS && (
+              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-warning-text">
+                <InfoCircle size={15} variant="Linear" className="shrink-0" />
+                <span>Gia hạn để tránh gián đoạn dịch vụ.</span>
+              </div>
+            )}
+
+            {remaining <= 90 && targetPackage && (
+              <Button fullWidth onClick={goCheckout}>
+                Gia hạn sớm
+              </Button>
             )}
           </section>
         )}
 
+        {/* Timeline cảnh báo khi pending / locked / recalled */}
+        {showTimelineBanner && timeline && <TimelineCard {...timeline} />}
+
+        {/* Ghi chú của tôi (Accordion đóng/mở mượt) */}
+        <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex-1 min-w-0">
+              <div className="text-[12px] font-medium text-muted">Ghi chú của tôi</div>
+              <div
+                aria-hidden={isEditingNote}
+                className={`grid transition-[grid-template-rows,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isEditingNote
+                    ? "grid-rows-[0fr] opacity-0 pointer-events-none"
+                    : "grid-rows-[1fr] opacity-100"
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="text-[14px] leading-[1.45] font-bold text-ink mt-0.5 whitespace-pre-wrap">
+                    {imei.customer_note ? (
+                      imei.customer_note
+                    ) : (
+                      <span className="font-normal text-muted-soft">Chưa có ghi chú</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              aria-hidden={isEditingNote}
+              className={`shrink-0 transition-opacity duration-200 ${
+                isEditingNote ? "opacity-0 pointer-events-none" : "opacity-100"
+              }`}
+            >
+              <button
+                type="button"
+                tabIndex={isEditingNote ? -1 : 0}
+                onClick={startEditNote}
+                className="h-9 px-3.5 rounded-[12px] bg-brand-soft text-brand text-[13px] font-bold inline-flex items-center gap-1 active:opacity-80"
+              >
+                <Edit2 size={14} variant="Linear" />
+                {imei.customer_note ? "Sửa" : "Thêm"}
+              </button>
+            </div>
+          </div>
+
+          <div
+            aria-hidden={!isEditingNote}
+            className={`grid transition-[grid-template-rows,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isEditingNote
+                ? "grid-rows-[1fr] opacity-100"
+                : "grid-rows-[0fr] opacity-0 pointer-events-none"
+            }`}
+          >
+            <div className="overflow-hidden">
+              <div
+                className={`mt-2.5 transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isEditingNote ? "translate-y-0" : "-translate-y-1.5"
+                }`}
+              >
+                <textarea
+                  ref={noteInputRef}
+                  value={tempNote}
+                  onChange={(e) => setTempNote(e.target.value)}
+                  maxLength={CUSTOMER_NOTE_MAX}
+                  placeholder="Nhập ghi chú cho SIM này..."
+                  rows={3}
+                  tabIndex={isEditingNote ? 0 : -1}
+                  className="w-full text-[14px] leading-[1.45] bg-surface-soft border border-hairline rounded-[12px] p-3 resize-none focus:outline-none focus:border-brand focus:bg-surface"
+                  disabled={savingNote}
+                />
+                <div className="flex items-center justify-between mt-2">
+                  <span className="text-[11px] text-muted">
+                    {tempNote.length}/{CUSTOMER_NOTE_MAX}
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      tabIndex={isEditingNote ? 0 : -1}
+                      onClick={cancelEditNote}
+                      disabled={savingNote}
+                      className="h-8 px-3 rounded-[10px] text-[13px] font-semibold text-muted active:bg-surface-subtle"
+                    >
+                      Huỷ
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={isEditingNote ? 0 : -1}
+                      onClick={saveNote}
+                      disabled={savingNote}
+                      className="h-8 px-3.5 rounded-[10px] bg-brand text-white text-[13px] font-semibold flex items-center gap-1 disabled:opacity-50"
+                    >
+                      {savingNote ? (
+                        <span className="inline-block w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      ) : (
+                        <TickCircle size={14} variant="Bold" />
+                      )}
+                      Lưu
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Mã QR của SIM */}
         {imei.linked_at && ["pending_activation", "activated", "locked"].includes(imei.status) && (
           <SimQrCard key={imei.id} imeiNumber={imei.imei_number} />
         )}
 
         {needsAction && !targetPackage && (
-          <div className="mt-base rounded-md border border-hairline bg-surface-soft p-base text-[13px] leading-[1.43] text-muted">
+          <div className="rounded-[16px] bg-surface border border-hairline-soft p-4 text-[13px] leading-[1.45] text-muted shadow-card">
             SIM chưa có gói cước khả dụng để tự kích hoạt hoặc gia hạn. Vui lòng liên hệ hỗ trợ bên dưới.
           </div>
         )}
 
-        {/* Support */}
+        {/* Hỗ trợ */}
         <button
+          type="button"
           onClick={openSupportChat}
-          className="mt-lg w-full flex items-center justify-between py-md text-[14px] leading-[1.43] text-ink"
+          className="w-full bg-surface rounded-[16px] border border-hairline-soft px-4 py-3.5 shadow-card flex items-center justify-between active:bg-surface-soft transition-colors"
         >
-          <span className="flex items-center gap-sm">
-            <Headphone size={18} variant="Linear" />
+          <span className="flex items-center gap-2.5 text-[14px] font-bold text-ink">
+            <span className="w-8 h-8 rounded-[10px] bg-brand-soft text-brand flex items-center justify-center">
+              <Headphone size={16} variant="Linear" />
+            </span>
             Liên hệ hỗ trợ
           </span>
-          <ArrowRight2 size={18} variant="Linear" className="text-muted" />
+          <ArrowRight2 size={16} variant="Linear" className="text-muted" />
         </button>
 
         {imei.status === "recalled" && (
-          <div className="mt-base">
-            <Button
-              fullWidth
-              variant="ghost"
-              onClick={() => navigate("/", { replace: true })}
-            >
-              Về trang chủ
-            </Button>
-          </div>
+          <Button
+            fullWidth
+            variant="ghost"
+            onClick={() => navigate("/", { replace: true })}
+          >
+            Về trang chủ
+          </Button>
         )}
       </div>
 
-      {/* Sticky CTA — chỉ khi cần action và còn gói khả dụng */}
+      {/* Sticky CTA */}
       {canCheckout && (
-        <div className="fixed bottom-0 inset-x-0 bg-canvas border-t border-hairline px-base pt-md pb-[calc(12px+env(safe-area-inset-bottom))] z-30">
+        <div className="fixed bottom-0 inset-x-0 bg-surface border-t border-hairline-soft px-base pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] z-30">
           <Button fullWidth onClick={goCheckout}>
             {ctaLabel}
           </Button>

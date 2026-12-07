@@ -31,7 +31,7 @@ export default function Page({
   return (
     <div
       {...rest}
-      className={`min-h-screen bg-canvas text-ink font-sans ${pb} ${className}`}
+      className={`min-h-full bg-canvas text-ink font-sans ${pb} ${className}`}
     >
       {hero}
       <div className={`${px} ${bodyPt}`}>{children}</div>

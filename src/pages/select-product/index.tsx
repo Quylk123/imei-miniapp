@@ -1,4 +1,4 @@
-import { CloseSquare, Simcard1, Warning2, Box1, TickSquare } from "iconsax-react";
+import { ArrowLeft2, Box1, InfoCircle, TickSquare, Warning2 } from "iconsax-react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -13,13 +13,11 @@ import {
 } from "@/data/supabase";
 import { displayImei } from "@/lib/format";
 import { isFreePackage, isPackageSelectable } from "@/lib/imei-package";
-
 import { startImeiPayment } from "@/services/payment";
-import {
-  authPendingAtom,
-  customerAtom,
-  myImeisAtom,
-} from "@/state/atoms";
+import { authPendingAtom, customerAtom, myImeisAtom } from "@/state/atoms";
+
+const ZALO_ACTION_RESERVED = 96;
+const SAFE_TOP = "max(env(safe-area-inset-top), 32px)";
 
 type Step = "loading" | "list" | "empty" | "linking" | "error";
 
@@ -44,7 +42,6 @@ export default function SelectProductPage() {
   const [error, setError] = useState<ErrorInfo | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Guard: must have IMEI in URL + customer logged in
   useEffect(() => {
     if (isAuthLoading) return;
     if (!customer) {
@@ -95,8 +92,6 @@ export default function SelectProductPage() {
 
       const imeiId: string = result.imei.id;
 
-      // Auto-activate gói miễn phí (nếu có) — bỏ qua bước checkout
-      // để tối ưu UX kích hoạt lần đầu.
       const freePkg = (result.eligible_packages ?? []).find(
         (p) => isPackageSelectable(p) && isFreePackage(p),
       );
@@ -112,12 +107,10 @@ export default function SelectProductPage() {
           navigate(`/orders/${payRes.order_id}/success`, { replace: true });
           return;
         } catch (autoErr) {
-          // Auto-activate fail (vd. trial đã dùng) → fallback sang thẳng trang checkout
           console.warn("[select-product] auto-activate free pkg failed:", autoErr);
         }
       }
 
-      // Không có gói miễn phí → đi thẳng trang thanh toán (không còn trang chọn gói)
       navigate(`/my-imei/${imeiId}/checkout`, { replace: true });
     } catch (err) {
       console.error("[select-product] link failed:", err);
@@ -142,174 +135,152 @@ export default function SelectProductPage() {
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col">
-      {/* Header — match /activate */}
       <header
-        className="sticky top-0 z-30 bg-canvas text-ink border-b border-hairline-soft"
-        style={{ paddingTop: "max(env(safe-area-inset-top), 16px)" }}
+        className="sticky top-0 z-30 bg-surface text-ink border-b border-hairline-soft"
+        style={{ paddingTop: SAFE_TOP }}
       >
         <div
           className="flex items-center gap-xs"
           style={{
             minHeight: "64px",
             paddingLeft: "4px",
-            paddingRight: "96px",
+            paddingRight: `${ZALO_ACTION_RESERVED}px`,
           }}
         >
           <button
+            type="button"
             onClick={() => navigate(-1)}
             aria-label="Quay lại"
-            className="w-11 h-11 flex items-center justify-center rounded-full text-ink active:bg-surface-strong transition-colors shrink-0"
+            className="w-11 h-11 flex items-center justify-center rounded-full text-ink active:bg-surface-subtle transition-colors shrink-0"
           >
-            <CloseSquare size={24} variant="Linear" />
+            <ArrowLeft2 size={22} variant="Linear" />
           </button>
-          <div className="flex-1 text-[16px] leading-[1.25] font-semibold text-ink truncate">
+          <div className="flex-1 text-[17px] leading-[1.3] font-bold text-ink truncate">
             Liên kết SIM 5G
           </div>
         </div>
       </header>
 
-      <div className="flex-1 flex flex-col px-base">
-        {/* Loading */}
+      <div className="flex-1 flex flex-col px-base py-4">
         {step === "loading" && (
-          <div className="flex-1 flex flex-col items-center justify-center text-center space-y-md">
-            <div className="w-16 h-16 rounded-full bg-brand/10 flex items-center justify-center mx-auto">
+          <div className="flex-1 flex flex-col items-center justify-center text-center space-y-3">
+            <div className="w-16 h-16 rounded-full bg-brand-soft flex items-center justify-center mx-auto">
               <span className="w-6 h-6 border-2 border-brand/30 border-t-brand rounded-full animate-spin" />
             </div>
-            <p className="text-[16px] leading-[1.25] font-semibold text-ink">
-              Đang tải sản phẩm...
-            </p>
+            <p className="text-[16px] font-bold text-ink">Đang tải sản phẩm...</p>
           </div>
         )}
 
-        {/* Empty state — block flow per spec */}
         {step === "empty" && (
-          <div className="flex-1 flex flex-col items-center justify-center text-center space-y-lg w-full max-w-[320px] mx-auto">
-            <div className="w-20 h-20 rounded-full bg-surface-strong flex items-center justify-center mx-auto">
-              <Box1 size={40} variant="Linear" className="text-muted" />
+          <div className="flex-1 flex flex-col items-center justify-center text-center space-y-4 w-full max-w-[320px] mx-auto">
+            <div className="w-16 h-16 rounded-[20px] bg-surface-subtle text-muted flex items-center justify-center mx-auto">
+              <Box1 size={32} variant="Linear" />
             </div>
             <div>
-              <h1 className="text-[24px] leading-[1.18] font-bold text-ink">
-                Chưa có sản phẩm khả dụng
-              </h1>
-              <p className="text-[16px] leading-[1.5] text-muted mt-xs">
-                Hệ thống chưa có sản phẩm nào để liên kết SIM. Vui lòng liên hệ
-                cửa hàng.
+              <h1 className="text-[20px] font-bold text-ink">Chưa có sản phẩm khả dụng</h1>
+              <p className="text-[14px] leading-[1.5] text-muted mt-1.5">
+                Hệ thống chưa có sản phẩm nào để liên kết SIM. Vui lòng liên hệ cửa hàng.
               </p>
             </div>
           </div>
         )}
 
-        {/* Linking in progress */}
         {step === "linking" && (
-          <div className="flex-1 flex flex-col items-center justify-center text-center space-y-md">
-            <div className="w-16 h-16 rounded-full bg-brand/10 flex items-center justify-center mx-auto">
+          <div className="flex-1 flex flex-col items-center justify-center text-center space-y-3">
+            <div className="w-16 h-16 rounded-full bg-brand-soft flex items-center justify-center mx-auto">
               <span className="w-6 h-6 border-2 border-brand/30 border-t-brand rounded-full animate-spin" />
             </div>
-            <p className="text-[16px] leading-[1.25] font-semibold text-ink">
-              Đang liên kết SIM...
-            </p>
-            <p className="text-[14px] leading-[1.43] text-muted">
-              Vui lòng chờ trong giây lát
-            </p>
+            <p className="text-[16px] font-bold text-ink">Đang liên kết SIM...</p>
+            <p className="text-[13px] text-muted">Vui lòng chờ trong giây lát</p>
           </div>
         )}
 
-        {/* Error */}
         {step === "error" && error && (
-          <div className="flex-1 flex flex-col items-center justify-center text-center w-full max-w-[320px] mx-auto space-y-lg">
-            <div className="w-20 h-20 rounded-full bg-danger/10 flex items-center justify-center mx-auto">
-              <Warning2 size={40} variant="Bold" className="text-danger" />
+          <div className="flex-1 flex flex-col items-center justify-center text-center w-full max-w-[320px] mx-auto space-y-4">
+            <div className="w-16 h-16 rounded-full bg-danger-bg text-danger-text flex items-center justify-center mx-auto">
+              <Warning2 size={30} variant="Bold" />
             </div>
             <div>
-              <h1 className="text-[24px] leading-[1.18] font-bold text-ink">
-                {error.title}
-              </h1>
-              <p className="text-[16px] leading-[1.5] text-muted mt-xs">
+              <h1 className="text-[20px] font-bold text-ink">{error.title}</h1>
+              <p className="text-[14px] leading-[1.5] text-muted mt-1.5">
                 {error.description}
               </p>
             </div>
           </div>
         )}
 
-        {/* List */}
         {step === "list" && (
-          <div className="pt-base pb-md space-y-lg">
-            {/* SIM 5G hero — IMEI nổi bật, là nhân vật chính của trang */}
-            <section className="rounded-md bg-gradient-to-br from-brand to-[#1D4ED8] text-white p-base shadow-card">
-              <div className="flex items-center gap-sm">
-                <span className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0">
-                  <Simcard1 size={18} variant="Bold" className="text-white" />
-                </span>
-                <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-white/80">
-                  IMEI SIM
-                </div>
-              </div>
-              <div className="mt-sm text-[18px] leading-[1.2] font-semibold break-all">
-                {displayImei(imeiNumber)}
-              </div>
-              <p className="mt-xxs text-[13px] leading-[1.43] text-white/80">
-                SIM này sử dụng cho thiết bị gì?
-              </p>
-            </section>
-
-            {/* Câu hỏi định hướng */}
+          <div className="space-y-4">
             <div>
-              <h2 className="text-[18px] leading-[1.25] font-bold text-ink">
+              <h1 className="text-[26px] leading-[1.22] font-bold text-ink tracking-[-0.4px]">
                 SIM này dùng cho sản phẩm nào?
-              </h2>
-              <p className="text-[13px] leading-[1.43] text-muted mt-xxs">
+              </h1>
+              <p className="text-[13px] leading-[1.45] text-muted mt-1">
                 Chọn thiết bị bạn đang gắn SIM vào.
               </p>
             </div>
 
-            {/* Danh sách thiết bị — list checkbox 1 cột, không ảnh */}
-            <ul className="rounded-md border border-hairline divide-y divide-hairline overflow-hidden">
+            <div className="rounded-[14px] bg-brand-soft px-4 py-3 flex items-center gap-2.5 text-[13px] font-semibold text-brand-strong">
+              <InfoCircle size={18} variant="Linear" className="shrink-0" />
+              <span className="truncate font-mono">
+                Mã IMEI · {displayImei(imeiNumber)}
+              </span>
+            </div>
+
+            <div className="bg-surface rounded-[18px] border border-hairline-soft p-2 shadow-card space-y-1">
               {products.map((p) => {
                 const isSelected = selectedId === p.id;
                 return (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(p.id)}
-                      className={`w-full flex items-center gap-md p-base text-left transition-colors ${isSelected ? "bg-brand/5" : "active:bg-surface-soft"
-                        }`}
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedId(p.id)}
+                    className={`w-full flex items-center gap-3 p-3 rounded-[14px] text-left transition-colors ${
+                      isSelected ? "bg-brand-soft" : "active:bg-surface-soft"
+                    }`}
+                  >
+                    <span
+                      className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 ${
+                        isSelected
+                          ? "bg-surface text-brand shadow-card"
+                          : "bg-surface-subtle text-muted"
+                      }`}
                     >
-                      <span
-                        className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${isSelected
+                      <Box1 size={18} variant="Linear" />
+                    </span>
+                    <span
+                      className={`flex-1 text-[14px] leading-[1.35] font-bold ${
+                        isSelected ? "text-brand-strong" : "text-ink"
+                      }`}
+                    >
+                      {p.name}
+                    </span>
+                    <span
+                      className={`w-5 h-5 rounded-[6px] border-2 flex items-center justify-center shrink-0 transition-colors ${
+                        isSelected
                           ? "border-brand bg-brand text-white"
-                          : "border-hairline-strong"
-                          }`}
-                      >
-                        {isSelected && <TickSquare size={12} variant="Bold" />}
-                      </span>
-                      <span className="flex-1 text-[15px] leading-[1.33] font-medium text-ink">
-                        {p.name}
-                      </span>
-                    </button>
-                  </li>
+                          : "border-hairline bg-surface"
+                      }`}
+                    >
+                      {isSelected && <TickSquare size={12} variant="Bold" />}
+                    </span>
+                  </button>
                 );
               })}
-            </ul>
+            </div>
           </div>
         )}
       </div>
 
       {/* Bottom CTA */}
-      <div className="px-base pt-base pb-[calc(24px+env(safe-area-inset-bottom))]">
+      <div className="bg-surface border-t border-hairline-soft px-base pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
         {step === "list" && (
           <Button
             fullWidth
             onClick={handleConfirm}
             disabled={!selectedId || submitting}
           >
-            {submitting ? (
-              <span className="flex items-center gap-sm justify-center">
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Đang xử lý...
-              </span>
-            ) : (
-              "Xác nhận liên kết"
-            )}
+            {submitting ? "Đang xử lý..." : "Xác nhận liên kết"}
           </Button>
         )}
 
@@ -326,11 +297,7 @@ export default function SelectProductPage() {
         )}
 
         {step === "error" && !error?.canRetry && (
-          <Button
-            fullWidth
-            variant="ghost"
-            onClick={() => navigate("/", { replace: true })}
-          >
+          <Button fullWidth variant="ghost" onClick={() => navigate("/", { replace: true })}>
             Về trang chủ
           </Button>
         )}

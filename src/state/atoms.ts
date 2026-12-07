@@ -10,6 +10,13 @@ import {
   fetchPackages,
 } from "@/data/supabase";
 import { withTimeout } from "@/lib/async";
+import {
+  clearDevPreview,
+  getDevPreviewCustomer,
+  getDevPreviewImeis,
+  getDevPreviewOrders,
+  isDevPreviewEnabled,
+} from "@/lib/dev-preview";
 import { supabase } from "@/lib/supabase";
 import {
   clearAuthCache,
@@ -64,7 +71,7 @@ export const featuredProductsAtom = atom<Product[]>((get) => {
 });
 
 // Load catalog data from Supabase
-export const loadCatalogAtom = atom(null, async (_get, set) => {
+export const loadCatalogAtom = atom(null, async (get, set) => {
   set(catalogLoadingAtom, true);
   try {
     const [cats, prods, pkgs, banners] = await Promise.all([
@@ -77,6 +84,9 @@ export const loadCatalogAtom = atom(null, async (_get, set) => {
     set(productsAtom, prods);
     set(packagesAtom, pkgs);
     set(bannersAtom, banners);
+    if (import.meta.env.DEV && isDevPreviewEnabled() && get(customerAtom)) {
+      void set(refreshCustomerDataAtom);
+    }
   } catch (err) {
     console.error("Failed to load catalog:", err);
   } finally {
@@ -115,6 +125,13 @@ const dataAttemptAtom = atom(0);
 export const refreshCustomerDataAtom = atom(null, async (get, set) => {
   const customer = get(customerAtom);
   if (!customer || get(customerDataLoadingAtom)) return;
+  if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    set(myImeisErrorAtom, null);
+    set(myOrdersErrorAtom, null);
+    set(myImeisAtom, getDevPreviewImeis(get(packagesAtom), get(productsAtom)));
+    set(myOrdersAtom, getDevPreviewOrders(get(productsAtom)));
+    return;
+  }
   const attempt = get(dataAttemptAtom) + 1;
   set(dataAttemptAtom, attempt);
   set(customerDataLoadingAtom, true);
@@ -178,6 +195,17 @@ export const registerMemberAtom = atom(null, async (get, set) => {
 });
 
 export const autoLoginAtom = atom(null, async (get, set) => {
+  if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    set(authAttemptAtom, get(authAttemptAtom) + 1);
+    set(returningMemberAtom, true);
+    set(acceptCustomerAtom, getDevPreviewCustomer());
+    set(myImeisAtom, getDevPreviewImeis(get(packagesAtom), get(productsAtom)));
+    set(myOrdersAtom, getDevPreviewOrders(get(productsAtom)));
+    set(authBootstrapErrorAtom, null);
+    set(authLoadingAtom, false);
+    set(authInitializedAtom, true);
+    return true;
+  }
   if (get(authLoadingAtom)) return false;
   const attempt = get(authAttemptAtom) + 1;
   set(authAttemptAtom, attempt);
@@ -257,6 +285,9 @@ export const logoutAtom = atom(null, async (get, set) => {
   set(authLoadingAtom, true);
   set(authInitializedAtom, true);
   clearAuthCache();
+  if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    clearDevPreview();
+  }
   try {
     try {
       await markLoggedOut();

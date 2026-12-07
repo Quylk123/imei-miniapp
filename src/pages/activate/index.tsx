@@ -1,4 +1,16 @@
-import { Call, CloseSquare, Simcard1, TickSquare, User, Warning2, Clock, Box1 } from "iconsax-react";
+import {
+  ArrowLeft2,
+  ArrowRight2,
+  Box1,
+  Call,
+  Clock,
+  InfoCircle,
+  ScanBarcode,
+  ShieldTick,
+  Simcard1,
+  User,
+  Warning2,
+} from "iconsax-react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -9,18 +21,21 @@ import { linkLegacyIMEI, lookupIMEI, requestIMEITransfer } from "@/data/supabase
 import { daysUntil, displayImei, formatExpiry } from "@/lib/format";
 import { openSupportChat } from "@/lib/support";
 import {
-  customerAtom,
   authPendingAtom,
+  customerAtom,
   refreshCustomerDataAtom,
 } from "@/state/atoms";
 
+const ZALO_ACTION_RESERVED = 96;
+const SAFE_TOP = "max(env(safe-area-inset-top), 32px)";
+
 type ActivateStep =
   | "loading"
-  | "imei_info"          // status='sold', chưa có chủ → render nút "Tiếp tục"
+  | "imei_info"
   | "legacy_link"
-  | "transfer_choice"    // có chủ khác → user chọn "thanh toán giúp" hoặc "đổi chủ"
-  | "transfer_confirm"   // user đã chọn đổi chủ → nhập ghi chú tùy chọn & checkbox xác nhận
-  | "transfer_pending"   // đã gửi yêu cầu đổi chủ, đang chờ Admin duyệt
+  | "transfer_choice"
+  | "transfer_confirm"
+  | "transfer_pending"
   | "error";
 
 interface ErrorInfo {
@@ -32,7 +47,6 @@ interface ErrorInfo {
 interface ImeiPreview {
   id: string;
   imei_number: string;
-  // Chỉ có khi IMEI thuộc tài khoản khác
   status?: string;
   expiry_date?: string | null;
   active_package_name?: string | null;
@@ -44,7 +58,6 @@ interface ImeiPreview {
   is_legacy?: boolean;
 }
 
-// Tooltip status — friendly Vietnamese cho từng trạng thái IMEI khi proxy view.
 function statusLabel(status?: string): { label: string; tone: "ok" | "warn" | "muted" } {
   switch (status) {
     case "activated":
@@ -76,12 +89,10 @@ export default function ActivatePage() {
   const [transferError, setTransferError] = useState("");
   const [claiming, setClaiming] = useState(false);
 
-  // Step 0: Wait for auth, redirect to login if not authenticated
   useEffect(() => {
-    if (isAuthLoading) return; // chờ autoLogin xong
+    if (isAuthLoading) return;
 
     if (!customer) {
-      // Chưa đăng nhập → chuyển sang trang auth, giữ lại redirect URL
       navigate("/auth", {
         replace: true,
         state: {
@@ -92,9 +103,8 @@ export default function ActivatePage() {
     }
   }, [isAuthLoading, customer, imeiNumber, navigate]);
 
-  // Step 1: Fetch IMEI info (chỉ khi đã đăng nhập)
   useEffect(() => {
-    if (isAuthLoading || !customer) return; // chưa sẵn sàng
+    if (isAuthLoading || !customer) return;
 
     if (!imeiNumber) {
       setError({
@@ -206,8 +216,6 @@ export default function ActivatePage() {
       });
   }, [isAuthLoading, customer, imeiNumber, navigate]);
 
-  // Step 2: Handle continue — chuyển sang trang chọn sản phẩm.
-  // KHÔNG gọi linkIMEI ở đây nữa — chỉ link sau khi user xác nhận product.
   const handleContinue = () => {
     if (!imei) return;
     navigate(`/select-product?imei=${encodeURIComponent(imei.imei_number)}`, {
@@ -218,17 +226,14 @@ export default function ActivatePage() {
   const handleRetry = () => {
     setError(null);
     setStep("loading");
-    // Re-trigger by re-mounting
     window.location.reload();
   };
 
-  // User chọn "Thanh toán giúp" — IMEI giữ chủ cũ, B chỉ trả tiền cho gói trả phí duy nhất
   const handleRenewForOwner = () => {
     if (!imei) return;
     navigate(`/renew/${imei.id}/checkout?imei=${encodeURIComponent(imei.imei_number)}`);
   };
 
-  // User chọn "Đổi chủ" — chuyển sang sub-step xác nhận
   const handleChooseTransfer = () => {
     setTransferConfirmed(false);
     setTransferNote("");
@@ -236,7 +241,6 @@ export default function ActivatePage() {
     setStep("transfer_confirm");
   };
 
-  // Step 2 alt: gửi yêu cầu đổi chủ lên Admin duyệt.
   const handleTransfer = async () => {
     if (!imei || transferring || !transferConfirmed || !customer) return;
     setTransferring(true);
@@ -275,36 +279,34 @@ export default function ActivatePage() {
     }
   };
 
-  // ── Render ──
   const headerTitle =
     step === "legacy_link"
       ? "Nhận SIM khách hàng cũ"
       : step === "transfer_choice"
-      ? "SIM đã được kích hoạt"
-      : step === "transfer_confirm"
-        ? "Yêu cầu chuyển chủ"
-        : step === "transfer_pending"
-          ? "Chờ duyệt chuyển chủ"
-          : "Kích hoạt SIM";
+        ? "Kích hoạt SIM"
+        : step === "transfer_confirm"
+          ? "Yêu cầu chuyển chủ SIM"
+          : step === "transfer_pending"
+            ? "Chuyển chủ SIM"
+            : "Kích hoạt SIM";
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col">
-      {/* Header — match AppHeader default variant: safe-top + reserve 96px
-          phải cho nút native Zalo "... ×". Khác back-history thường: X ở đây
-          luôn về "/" replace (close cả flow activate). */}
+      {/* Header chuẩn VT88 */}
       <header
-        className="sticky top-0 z-30 bg-canvas text-ink border-b border-hairline-soft"
-        style={{ paddingTop: "max(env(safe-area-inset-top), 16px)" }}
+        className="sticky top-0 z-30 bg-surface text-ink border-b border-hairline-soft"
+        style={{ paddingTop: SAFE_TOP }}
       >
         <div
           className="flex items-center gap-xs"
           style={{
             minHeight: "64px",
             paddingLeft: "4px",
-            paddingRight: "96px",
+            paddingRight: `${ZALO_ACTION_RESERVED}px`,
           }}
         >
           <button
+            type="button"
             onClick={() => {
               if (step === "transfer_confirm") {
                 setStep(imei?.is_legacy ? "legacy_link" : "transfer_choice");
@@ -313,105 +315,101 @@ export default function ActivatePage() {
               }
             }}
             aria-label={step === "transfer_confirm" ? "Quay lại" : "Đóng"}
-            className="w-11 h-11 flex items-center justify-center rounded-full text-ink active:bg-surface-strong transition-colors shrink-0"
+            className="w-11 h-11 flex items-center justify-center rounded-full text-ink active:bg-surface-subtle transition-colors shrink-0"
           >
-            <CloseSquare size={24} variant="Linear" />
+            <ArrowLeft2 size={22} variant="Linear" />
           </button>
-          <div className="flex-1 text-[16px] leading-[1.25] font-semibold text-ink truncate">
+          <div className="flex-1 text-[17px] leading-[1.3] font-bold text-ink truncate">
             {headerTitle}
           </div>
         </div>
       </header>
 
-      <div className="flex-1 flex flex-col items-center justify-center px-base text-center">
+      <div className="flex-1 flex flex-col items-center justify-center px-base py-lg text-center">
         {/* Loading */}
         {step === "loading" && (
-          <div className="space-y-md">
-            <div className="w-16 h-16 rounded-full bg-brand/10 flex items-center justify-center mx-auto">
+          <div className="space-y-3">
+            <div className="w-16 h-16 rounded-full bg-brand-soft flex items-center justify-center mx-auto">
               <span className="w-6 h-6 border-2 border-brand/30 border-t-brand rounded-full animate-spin" />
             </div>
-            <p className="text-[16px] leading-[1.25] font-semibold text-ink">
-              Đang kiểm tra SIM...
-            </p>
-            <p className="text-[14px] leading-[1.43] text-muted">
-              {displayImei(imeiNumber)}
-            </p>
+            <p className="text-[16px] font-bold text-ink">Đang kiểm tra SIM...</p>
+            <p className="text-[13px] font-mono text-muted">{displayImei(imeiNumber)}</p>
           </div>
         )}
 
         {/* IMEI Info — Ready to link */}
         {step === "imei_info" && imei && (
-          <div className="w-full max-w-[360px] space-y-lg">
-            <div className="w-20 h-20 rounded-full bg-brand flex items-center justify-center mx-auto">
-              <Simcard1 size={40} variant="Bold" className="text-white" />
+          <div className="w-full max-w-[380px] space-y-5">
+            <div className="w-16 h-16 rounded-full bg-brand-soft text-brand flex items-center justify-center mx-auto">
+              <ScanBarcode size={30} variant="Linear" />
             </div>
 
             <div>
-              <h1 className="text-[24px] leading-[1.18] font-bold text-ink">
-                Liên kết SIM
-              </h1>
-              <p className="text-[16px] leading-[1.5] text-muted mt-xs">
-                Xác nhận liên kết SIM này với tài khoản Zalo của bạn
+              <h1 className="text-[24px] leading-[1.25] font-bold text-ink">Liên kết SIM</h1>
+              <p className="text-[14px] leading-[1.5] text-muted mt-1.5">
+                Xác nhận liên kết SIM này với tài khoản Zalo của bạn.
               </p>
             </div>
 
-            {/* SIM Card */}
-            <div className="rounded-md border border-hairline p-base text-left">
-              <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
-                Mã IMEI
+            <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card text-left space-y-2.5">
+              <div className="text-[15px] font-bold text-ink">Thông tin SIM</div>
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-muted">Mã IMEI</span>
+                <span className="font-mono font-bold text-ink">
+                  {displayImei(imei.imei_number)}
+                </span>
               </div>
-              <div className="text-[20px] leading-[1.2] font-semibold text-ink mt-xxs break-all">
-                {displayImei(imei.imei_number)}
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-muted">Trạng thái</span>
+                <span className="font-semibold text-ink">Chờ liên kết</span>
               </div>
-              <p className="text-[12px] leading-[1.18] text-muted mt-xs">
-                Mã IMEI là chuỗi định danh duy nhất của SIM 5G.
-              </p>
             </div>
 
-            {/* Permission info */}
-            {!customer && (
-              <div className="space-y-sm text-left">
-                <p className="text-[13px] leading-[1.23] text-muted">
-                  Chúng tôi cần xác minh thông tin Zalo của bạn:
-                </p>
-                <div className="flex items-center gap-sm">
-                  <span className="w-8 h-8 rounded-full bg-surface-strong flex items-center justify-center shrink-0">
-                    <User size={16} variant="Linear" className="text-ink" />
+            {!customer ? (
+              <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card text-left space-y-3">
+                <div className="text-[15px] font-bold text-ink">Quyền truy cập Zalo</div>
+                <div className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-[10px] bg-brand-soft text-brand flex items-center justify-center shrink-0">
+                    <User size={16} variant="Linear" />
                   </span>
-                  <span className="text-[14px] leading-[1.43] text-muted">
-                    Tên và ảnh đại diện Zalo
+                  <span className="flex-1 text-[13px] font-semibold text-ink">
+                    Tên và ảnh đại diện
                   </span>
+                  <ArrowRight2 size={14} variant="Linear" className="text-muted" />
                 </div>
-                <div className="flex items-center gap-sm">
-                  <span className="w-8 h-8 rounded-full bg-surface-strong flex items-center justify-center shrink-0">
-                    <Call size={16} variant="Linear" className="text-ink" />
+                <div className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-[10px] bg-brand-soft text-brand flex items-center justify-center shrink-0">
+                    <Call size={16} variant="Linear" />
                   </span>
-                  <span className="text-[14px] leading-[1.43] text-muted">
+                  <span className="flex-1 text-[13px] font-semibold text-ink">
                     Số điện thoại liên kết Zalo
                   </span>
+                  <ArrowRight2 size={14} variant="Linear" className="text-muted" />
                 </div>
               </div>
-            )}
-
-            {customer && (
-              <div className="rounded-md bg-surface-soft p-base text-left">
-                <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
-                  Tài khoản
+            ) : (
+              <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card text-left">
+                <div className="text-[12px] font-bold uppercase tracking-[0.3px] text-muted">
+                  Tài khoản liên kết
                 </div>
-                <div className="flex items-center gap-sm mt-xs">
-                  {customer.avatar_url && (
+                <div className="flex items-center gap-3 mt-2.5">
+                  {customer.avatar_url ? (
                     <img
                       src={customer.avatar_url}
                       alt=""
-                      className="w-8 h-8 rounded-full object-cover"
+                      className="w-10 h-10 rounded-full object-cover bg-surface-subtle"
                     />
+                  ) : (
+                    <span className="w-10 h-10 rounded-full bg-brand-soft text-brand flex items-center justify-center">
+                      <User size={18} variant="Linear" />
+                    </span>
                   )}
-                  <div>
-                    <div className="text-[16px] leading-[1.25] font-semibold text-ink">
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-bold text-ink truncate">
                       {customer.name}
                     </div>
                     {customer.phone && (
-                      <div className="text-[13px] leading-[1.23] text-muted">
+                      <div className="text-[12px] text-muted tabular-nums">
                         {customer.phone}
                       </div>
                     )}
@@ -422,14 +420,17 @@ export default function ActivatePage() {
           </div>
         )}
 
+        {/* Legacy Link */}
         {step === "legacy_link" && imei && (
-          <div className="w-full max-w-[360px] space-y-lg py-lg">
-            <div className="w-20 h-20 rounded-full bg-warning/15 flex items-center justify-center mx-auto">
-              <User size={40} variant="Bold" className="text-warning" />
+          <div className="w-full max-w-[380px] space-y-5 py-4">
+            <div className="w-16 h-16 rounded-full bg-brand-soft text-brand flex items-center justify-center mx-auto">
+              <Simcard1 size={30} variant="Linear" />
             </div>
             <div>
-              <h1 className="text-[24px] leading-[1.18] font-bold text-ink">SIM thuộc dữ liệu khách hàng cũ</h1>
-              <p className="text-[15px] leading-[1.5] text-muted mt-xs">
+              <h1 className="text-[22px] leading-[1.25] font-bold text-ink">
+                SIM thuộc dữ liệu khách hàng cũ
+              </h1>
+              <p className="text-[14px] leading-[1.5] text-muted mt-1.5">
                 {imei.can_claim
                   ? "Xác nhận để liên kết SIM này với tài khoản Zalo của bạn."
                   : imei.can_transfer
@@ -437,64 +438,74 @@ export default function ActivatePage() {
                     : "Hãy đăng nhập bằng tài khoản Zalo dùng số điện thoại đã đăng ký cho SIM này."}
               </p>
             </div>
-            <div className="rounded-md border border-hairline p-base text-left space-y-sm">
-              <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">Mã IMEI</div>
-              <div className="text-[18px] leading-[1.2] font-semibold text-ink break-all">{displayImei(imei.imei_number)}</div>
-              {imei.product_name && <p className="text-[13px] text-muted">{imei.product_name}</p>}
-              {imei.active_package_name && <p className="text-[13px] text-muted">Gói: {imei.active_package_name}</p>}
+            <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card text-left space-y-2">
+              <div className="text-[15px] font-bold text-ink">Thông tin SIM</div>
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-muted">Mã IMEI</span>
+                <span className="font-mono font-bold text-ink">
+                  {displayImei(imei.imei_number)}
+                </span>
+              </div>
+              {imei.product_name && (
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-muted">Thiết bị</span>
+                  <span className="font-semibold text-ink">{imei.product_name}</span>
+                </div>
+              )}
+              {imei.active_package_name && (
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-muted">Gói cước</span>
+                  <span className="font-semibold text-ink">{imei.active_package_name}</span>
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {/* Transfer choice — IMEI đang thuộc tài khoản khác, hiển thị status +
-            cho user chọn "thanh toán giúp" hoặc "đổi chủ". */}
+        {/* Transfer choice */}
         {step === "transfer_choice" && imei && (
-          <div className="w-full max-w-[360px] space-y-lg py-lg">
-            <div className="w-20 h-20 rounded-full bg-brand/10 flex items-center justify-center mx-auto">
-              <Clock size={40} variant="Bold" className="text-brand" />
+          <div className="w-full max-w-[380px] space-y-5 py-4">
+            <div className="w-16 h-16 rounded-full bg-brand-soft text-brand flex items-center justify-center mx-auto">
+              <Simcard1 size={30} variant="Linear" />
             </div>
 
             <div>
-              <h1 className="text-[24px] leading-[1.18] font-bold text-ink">
+              <h1 className="text-[24px] leading-[1.25] font-bold text-ink">
                 SIM này đã có chủ
               </h1>
-              <p className="text-[16px] leading-[1.5] text-muted mt-xs">
-                Bạn có thể thanh toán hộ chủ hiện tại hoặc tiếp nhận để
-                tự quản lý SIM.
+              <p className="text-[14px] leading-[1.5] text-muted mt-1.5">
+                Bạn có thể thanh toán giúp chủ hiện tại hoặc gửi yêu cầu đổi chủ.
               </p>
             </div>
 
-            {/* Status card — IMEI + product + package + expiry */}
-            <div className="rounded-md border border-hairline p-base text-left space-y-sm">
-              <div>
-                <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
-                  Mã IMEI
-                </div>
-                <div className="text-[18px] leading-[1.2] font-semibold text-ink mt-xxs break-all">
+            <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card text-left space-y-2.5">
+              <div className="text-[15px] font-bold text-ink">Thông tin SIM</div>
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-muted">Mã IMEI</span>
+                <span className="font-mono font-bold text-ink">
                   {displayImei(imei.imei_number)}
-                </div>
+                </span>
               </div>
 
               {imei.product_name && (
-                <div className="flex items-center gap-sm pt-sm border-t border-hairline-soft">
-                  <Box1 size={16} variant="Linear" className="text-muted shrink-0" />
-                  <span className="text-[14px] leading-[1.43] text-ink">
-                    {imei.product_name}
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-muted flex items-center gap-1">
+                    <Box1 size={14} variant="Linear" />
+                    Thiết bị
                   </span>
+                  <span className="font-semibold text-ink">{imei.product_name}</span>
                 </div>
               )}
 
-              <div className="pt-sm border-t border-hairline-soft flex items-center justify-between">
-                <span className="text-[13px] leading-[1.23] text-muted">Trạng thái</span>
-                <StatusBadge {...statusLabel(imei.status)} />
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-muted">Trạng thái</span>
+                <OwnerStatusPill {...statusLabel(imei.status)} />
               </div>
 
               {imei.active_package_name && (
-                <div className="flex items-center justify-between">
-                  <span className="text-[13px] leading-[1.23] text-muted">Gói cước</span>
-                  <span className="text-[14px] leading-[1.43] text-ink font-medium">
-                    {imei.active_package_name}
-                  </span>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-muted">Gói cước</span>
+                  <span className="font-semibold text-ink">{imei.active_package_name}</span>
                 </div>
               )}
 
@@ -503,133 +514,171 @@ export default function ActivatePage() {
               )}
             </div>
 
-            {/* Hint mềm */}
-            <p className="text-[13px] leading-[1.43] text-muted">
-              {imei.status === "locked"
-                ? "SIM đã hết hạn — gia hạn để khôi phục dịch vụ. Chủ sở hữu hiện tại sẽ không thay đổi."
-                : "Bạn có thể trả tiền gói cước giúp chủ hiện tại, hoặc nhận quyền quản lý SIM về tài khoản của mình."}
-            </p>
+            <div className="space-y-3 pt-1">
+              {imei.can_renew && (
+                <Button fullWidth onClick={handleRenewForOwner}>
+                  Thanh toán giúp · giữ chủ hiện tại
+                </Button>
+              )}
+              {imei.can_transfer && (
+                <button
+                  type="button"
+                  onClick={handleChooseTransfer}
+                  className="w-full py-2 text-[14px] font-bold text-brand active:opacity-75"
+                >
+                  Đổi chủ sở hữu SIM
+                </button>
+              )}
+            </div>
           </div>
         )}
 
-        {/* Transfer confirm — user đã chọn "đổi chủ" */}
+        {/* Transfer confirm */}
         {step === "transfer_confirm" && imei && (
-          <div className="w-full max-w-[360px] space-y-lg">
-            <div className="w-20 h-20 rounded-full bg-warning/15 flex items-center justify-center mx-auto">
-              <Warning2 size={40} variant="Bold" className="text-warning" />
-            </div>
+          <div className="w-full max-w-[380px] space-y-4 text-left self-start mx-auto">
+            <p className="text-[13px] leading-[1.45] text-muted">
+              Nhân viên sẽ kiểm tra đơn mua SIM và gọi điện xác minh trước khi chuyển quyền quản lý sang tài khoản của bạn.
+            </p>
 
-            <div>
-              <h1 className="text-[24px] leading-[1.18] font-bold text-ink">
-                Yêu cầu chuyển chủ SIM
-              </h1>
-              <p className="text-[16px] leading-[1.5] text-muted mt-xs">
-                Gửi yêu cầu để nhân viên kiểm tra đơn mua SIM và gọi điện xác nhận trước khi chuyển quyền quản lý SIM sang tài khoản của bạn.
-              </p>
-            </div>
-
-            {/* IMEI Card */}
-            <div className="rounded-md border border-hairline p-base text-left">
-              <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
-                Mã IMEI
+            <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-2">
+              <div className="text-[15px] font-bold text-ink">Thông tin SIM</div>
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-muted">Mã IMEI</span>
+                <span className="font-mono font-bold text-ink">
+                  {displayImei(imei.imei_number)}
+                </span>
               </div>
-              <div className="text-[20px] leading-[1.2] font-semibold text-ink mt-xxs break-all">
-                {displayImei(imei.imei_number)}
-              </div>
+              {imei.active_package_name && (
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-muted">Gói cước</span>
+                  <span className="font-semibold text-ink">{imei.active_package_name}</span>
+                </div>
+              )}
             </div>
 
-            {/* Cảnh báo hệ quả */}
-            <div className="rounded-md bg-warning/10 border border-warning/30 p-base text-left">
-              <p className="text-[13px] leading-[1.43] text-ink">
-                Sau khi nhân viên duyệt, chủ cũ sẽ mất quyền quản lý SIM này. Hạn
-                sử dụng và gói cước hiện tại được giữ nguyên cho bạn.
-              </p>
+            <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-2">
+              <div className="text-[15px] font-bold text-ink">Thông tin xác minh</div>
+              <label className="block space-y-1.5">
+                <span className="text-[12px] font-bold text-ink block">
+                  Ghi chú (tùy chọn)
+                </span>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={transferNote}
+                  onChange={(event) => {
+                    setTransferNote(event.target.value);
+                    setTransferError("");
+                  }}
+                  placeholder="Nhập mã đơn hoặc thông tin hỗ trợ..."
+                  className="w-full rounded-[12px] border border-hairline bg-surface-soft px-3.5 py-2.5 text-[14px] text-ink placeholder:text-muted-soft focus:outline-none focus:border-brand focus:bg-surface resize-none"
+                />
+              </label>
+              {transferError && (
+                <p role="alert" className="text-[12px] text-danger">
+                  {transferError}
+                </p>
+              )}
             </div>
 
-            <label className="block text-left space-y-xs">
-              <span className="text-[13px] font-semibold text-ink">
-                Ghi chú / Mã đơn mua SIM (không bắt buộc)
+            <div className="rounded-[14px] bg-warning-bg px-3.5 py-3 flex items-start gap-2 text-[12px] leading-[1.45] text-warning-text">
+              <InfoCircle size={16} variant="Linear" className="shrink-0 mt-0.5" />
+              <span>
+                Sau khi duyệt, chủ cũ sẽ mất quyền quản lý SIM này. Hạn sử dụng và gói cước hiện tại được giữ nguyên.
               </span>
-              <textarea
-                rows={3}
-                maxLength={500}
-                value={transferNote}
-                onChange={(event) => {
-                  setTransferNote(event.target.value);
-                  setTransferError("");
-                }}
-                placeholder="Nhập mã đơn hàng hoặc thông tin hỗ trợ xác minh..."
-                className="w-full rounded-md border border-hairline bg-canvas px-sm py-sm text-[14px] leading-[1.43] text-ink"
-              />
-            </label>
-            {transferError && <p role="alert" className="text-left text-[13px] text-danger">{transferError}</p>}
+            </div>
 
-            {/* Checkbox xác nhận */}
             <button
               type="button"
               aria-pressed={transferConfirmed}
               onClick={() => setTransferConfirmed((v) => !v)}
-              className="w-full flex items-start gap-sm text-left"
+              className={`w-full bg-surface rounded-[18px] border p-4 shadow-card flex items-center gap-3 text-left transition-colors ${
+                transferConfirmed ? "border-brand bg-brand-soft/40" : "border-hairline-soft"
+              }`}
             >
               <span
-                className={`w-5 h-5 rounded-md border-2 flex items-center justify-center mt-[2px] shrink-0 transition-colors ${transferConfirmed ? "border-brand bg-brand text-white" : "border-hairline-strong"}`}
+                className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 transition-colors ${
+                  transferConfirmed
+                    ? "bg-brand text-white"
+                    : "bg-brand-soft text-brand"
+                }`}
               >
-                {transferConfirmed && (
-                  <TickSquare size={12} variant="Bold" />
-                )}
+                <ShieldTick size={18} variant={transferConfirmed ? "Bold" : "Linear"} />
               </span>
-              <span className="text-[14px] leading-[1.43] text-ink">
-                Tôi xác nhận đây là thiết bị của tôi và đồng ý gửi yêu cầu nhận quyền quản
-                lý SIM này.
-              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-bold text-ink">
+                  Tôi xác nhận đây là thiết bị của tôi
+                </div>
+                <div className="text-[12px] text-muted mt-0.5">
+                  Đồng ý gửi yêu cầu nhận quyền quản lý SIM
+                </div>
+              </div>
+              <ArrowRight2 size={16} variant="Linear" className="text-muted shrink-0" />
             </button>
           </div>
         )}
 
-        {/* Transfer pending — đã gửi yêu cầu, chờ nhân viên đối chiếu & duyệt */}
+        {/* Transfer pending */}
         {step === "transfer_pending" && imei && (
-          <div className="w-full max-w-[360px] space-y-lg py-lg">
-            <div className="w-20 h-20 rounded-full bg-brand/10 flex items-center justify-center mx-auto">
-              <Clock size={40} variant="Bold" className="text-brand" />
+          <div className="w-full max-w-[380px] space-y-5 py-4">
+            <div className="w-16 h-16 rounded-full bg-warning-bg text-accent flex items-center justify-center mx-auto">
+              <Clock size={30} variant="Linear" />
             </div>
 
             <div>
-              <h1 className="text-[24px] leading-[1.18] font-bold text-ink">
+              <h1 className="text-[22px] leading-[1.25] font-bold text-ink">
                 Đã gửi yêu cầu đổi chủ
               </h1>
-              <p className="text-[16px] leading-[1.5] text-muted mt-xs">
-                Nhân viên sẽ đối chiếu đơn bán SIM và gọi điện xác nhận. Sau khi duyệt, SIM sẽ tự động xuất hiện trong mục SIM của tôi.
+              <p className="text-[14px] leading-[1.5] text-muted mt-1.5">
+                Nhân viên sẽ đối chiếu đơn bán SIM và gọi điện xác nhận. Sau khi duyệt, SIM sẽ xuất hiện trong SIM của tôi.
               </p>
             </div>
 
-            <div className="rounded-md border border-hairline p-base text-left space-y-xs">
-              <div className="text-[12px] uppercase tracking-[0.32px] font-bold text-muted">
-                Mã IMEI
-              </div>
-              <div className="text-[18px] leading-[1.2] font-semibold text-ink break-all">
-                {displayImei(imei.imei_number)}
+            <div className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card text-left space-y-2">
+              <div className="text-[15px] font-bold text-ink">Thông tin SIM</div>
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-muted">Mã IMEI</span>
+                <span className="font-mono font-bold text-ink">
+                  {displayImei(imei.imei_number)}
+                </span>
               </div>
               {imei.product_name && (
-                <p className="text-[13px] text-muted">{imei.product_name}</p>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-muted">Thiết bị</span>
+                  <span className="font-semibold text-ink">{imei.product_name}</span>
+                </div>
               )}
               {imei.active_package_name && (
-                <p className="text-[13px] text-muted">Gói: {imei.active_package_name}</p>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-muted">Gói cước</span>
+                  <span className="font-semibold text-ink">{imei.active_package_name}</span>
+                </div>
               )}
             </div>
+
+            {imei.can_renew && (
+              <button
+                type="button"
+                onClick={handleRenewForOwner}
+                className="text-[14px] font-bold text-brand active:opacity-75"
+              >
+                Thanh toán giúp · giữ chủ hiện tại
+              </button>
+            )}
           </div>
         )}
 
         {/* Error */}
         {step === "error" && error && (
-          <div className="w-full max-w-[320px] space-y-lg">
-            <div className="w-20 h-20 rounded-full bg-danger/10 flex items-center justify-center mx-auto">
-              <Warning2 size={40} variant="Bold" className="text-danger" />
+          <div className="w-full max-w-[320px] space-y-4">
+            <div className="w-16 h-16 rounded-full bg-danger-bg text-danger-text flex items-center justify-center mx-auto">
+              <Warning2 size={30} variant="Bold" />
             </div>
             <div>
-              <h1 className="text-[24px] leading-[1.18] font-bold text-ink">
+              <h1 className="text-[22px] leading-[1.25] font-bold text-ink">
                 {error.title}
               </h1>
-              <p className="text-[16px] leading-[1.5] text-muted mt-xs">
+              <p className="text-[14px] leading-[1.5] text-muted mt-1.5">
                 {error.description}
               </p>
             </div>
@@ -637,121 +686,75 @@ export default function ActivatePage() {
         )}
       </div>
 
-      {/* Bottom CTA */}
-      <div className="px-base pt-base pb-[calc(24px+env(safe-area-inset-bottom))]">
-        {step === "imei_info" && (
-          <Button
-            fullWidth
-            onClick={handleContinue}
-            disabled={isAuthLoading}
-          >
-            {isAuthLoading ? (
-              <span className="flex items-center gap-sm justify-center">
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Đang xử lý...
-              </span>
-            ) : (
-              "Tiếp tục"
-            )}
-          </Button>
-        )}
-
-        {step === "legacy_link" && (imei?.can_claim ? (
-          <Button fullWidth onClick={handleLegacyClaim} disabled={claiming}>
-            {claiming ? "Đang liên kết..." : "Nhận SIM"}
-          </Button>
-        ) : (
-          <div className="space-y-sm">
-            {imei?.can_transfer && (
-              <Button fullWidth onClick={handleChooseTransfer}>
-                Đổi chủ sở hữu SIM
-              </Button>
-            )}
-            <Button fullWidth variant="ghost" onClick={openSupportChat}>
-              Liên hệ hỗ trợ
+      {/* Bottom sticky CTA */}
+      {step !== "loading" && step !== "transfer_choice" && (
+        <div className="bg-surface border-t border-hairline-soft px-base pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
+          {step === "imei_info" && (
+            <Button fullWidth onClick={handleContinue} disabled={isAuthLoading}>
+              {isAuthLoading ? "Đang xử lý..." : "Tiếp tục"}
             </Button>
-          </div>
-        ))}
+          )}
 
-        {step === "transfer_choice" && imei && (
-          <div className="space-y-sm">
-            {imei.can_renew && (
-              <Button fullWidth onClick={handleRenewForOwner}>
-                Thanh toán giúp · giữ chủ hiện tại
+          {step === "legacy_link" &&
+            (imei?.can_claim ? (
+              <Button fullWidth onClick={handleLegacyClaim} disabled={claiming}>
+                {claiming ? "Đang liên kết..." : "Nhận SIM"}
               </Button>
-            )}
-            {imei.can_transfer && (
-              <Button fullWidth variant="ghost" onClick={handleChooseTransfer}>
-                Đổi chủ sở hữu SIM
-              </Button>
-            )}
-          </div>
-        )}
-
-        {step === "transfer_confirm" && (
-          <Button
-            fullWidth
-            onClick={handleTransfer}
-            disabled={!transferConfirmed || transferring}
-          >
-            {transferring ? (
-              <span className="flex items-center gap-sm justify-center">
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Đang gửi yêu cầu...
-              </span>
             ) : (
-              "Gửi yêu cầu đổi chủ"
-            )}
-          </Button>
-        )}
+              <div className="space-y-2">
+                {imei?.can_transfer && (
+                  <Button fullWidth onClick={handleChooseTransfer}>
+                    Đổi chủ sở hữu SIM
+                  </Button>
+                )}
+                <Button fullWidth variant="ghost" onClick={openSupportChat}>
+                  Liên hệ hỗ trợ
+                </Button>
+              </div>
+            ))}
 
-        {step === "transfer_pending" && imei && (
-          <div className="space-y-sm">
+          {step === "transfer_confirm" && (
             <Button
               fullWidth
-              onClick={() => navigate("/my-imei", { replace: true })}
+              onClick={handleTransfer}
+              disabled={!transferConfirmed || transferring}
             >
+              {transferring ? "Đang gửi yêu cầu..." : "Gửi yêu cầu đổi chủ"}
+            </Button>
+          )}
+
+          {step === "transfer_pending" && (
+            <Button fullWidth onClick={() => navigate("/my-imei", { replace: true })}>
               Về SIM của tôi
             </Button>
-            {imei.can_renew && (
-              <Button fullWidth variant="ghost" onClick={handleRenewForOwner}>
-                Thanh toán giúp · giữ chủ hiện tại
-              </Button>
-            )}
-          </div>
-        )}
+          )}
 
-        {step === "error" && error?.canRetry && (
-          <Button fullWidth onClick={handleRetry}>
-            Thử lại
-          </Button>
-        )}
+          {step === "error" && error?.canRetry && (
+            <Button fullWidth onClick={handleRetry}>
+              Thử lại
+            </Button>
+          )}
 
-        {step === "error" && !error?.canRetry && (
-          <Button
-            fullWidth
-            variant="ghost"
-            onClick={() => navigate("/", { replace: true })}
-          >
-            Về trang chủ
-          </Button>
-        )}
-      </div>
+          {step === "error" && !error?.canRetry && (
+            <Button fullWidth variant="ghost" onClick={() => navigate("/", { replace: true })}>
+              Về trang chủ
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function StatusBadge({ label, tone }: { label: string; tone: "ok" | "warn" | "muted" }) {
-  // Tone palette align với my-imei/detail.tsx (amber cho warn, brand-green-ish
-  // cho ok, surface-strong cho muted).
+function OwnerStatusPill({ label, tone }: { label: string; tone: "ok" | "warn" | "muted" }) {
   const toneCls =
     tone === "ok"
-      ? "bg-[rgba(22,163,74,0.10)] text-[#15803d]"
+      ? "bg-success-bg text-success-text"
       : tone === "warn"
-        ? "bg-[rgba(245,166,35,0.12)] text-[#7a4f00]"
-        : "bg-surface-strong text-muted";
+        ? "bg-warning-bg text-warning-text"
+        : "bg-surface-subtle text-muted";
   return (
-    <span className={`px-sm py-xxs rounded-full text-[12px] font-semibold ${toneCls}`}>
+    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${toneCls}`}>
       {label}
     </span>
   );
@@ -760,7 +763,7 @@ function StatusBadge({ label, tone }: { label: string; tone: "ok" | "warn" | "mu
 function RemainingTimeRow({ expiry, status }: { expiry: string; status?: string }) {
   const days = daysUntil(expiry);
   let label: string;
-  let tone: "ok" | "warn" | "muted" = "ok";
+  let tone: "ok" | "warn" = "ok";
 
   if (status === "locked") {
     label = "Đã hết hạn";
@@ -776,19 +779,18 @@ function RemainingTimeRow({ expiry, status }: { expiry: string; status?: string 
     tone = "ok";
   }
 
-  const toneCls =
-    tone === "ok" ? "text-[#15803d]" : tone === "warn" ? "text-[#7a4f00]" : "text-ink";
-
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-[13px] leading-[1.23] text-muted">Thời hạn còn lại</span>
+    <div className="flex items-center justify-between pt-2 border-t border-hairline-soft">
+      <span className="text-[13px] text-muted">Thời hạn còn lại</span>
       <div className="text-right">
-        <div className={`text-[14px] leading-[1.43] font-semibold ${toneCls}`}>
+        <div
+          className={`text-[13px] font-bold ${
+            tone === "ok" ? "text-success-text" : "text-warning-text"
+          }`}
+        >
           {label}
         </div>
-        <div className="text-[12px] leading-[1.18] text-muted">
-          Hết hạn {formatExpiry(expiry)}
-        </div>
+        <div className="text-[11px] text-muted">Hết hạn {formatExpiry(expiry)}</div>
       </div>
     </div>
   );
