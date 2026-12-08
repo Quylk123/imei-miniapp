@@ -34,6 +34,16 @@ const tabs: { id: VoucherTab; label: string }[] = [
   { id: "history", label: "Đã dùng / Hết hạn" },
 ];
 
+function upsertWalletVoucher(
+  prev: WalletVoucher[],
+  voucher: WalletVoucher,
+): WalletVoucher[] {
+  const exists = prev.some((v) => v.id === voucher.id);
+  return exists
+    ? prev.map((v) => (v.id === voucher.id ? voucher : v))
+    : [voucher, ...prev];
+}
+
 function VoucherCardSkeleton() {
   return (
     <div
@@ -79,8 +89,13 @@ export default function VouchersPage() {
     alreadyClaimed: boolean;
   } | null>(null);
 
-  // Ngăn double-claim cùng 1 mã khi re-render hoặc đổi URL param
+  // Ngăn double-claim cùng 1 mã và tránh race giữa cleanup ?claim=, refresh() và claimVoucherByCode()
   const autoClaimedRef = useRef<string | null>(null);
+  const didInitialRefreshRef = useRef(false);
+  const needsPostClaimSyncRef = useRef(false);
+  const claimedHoldRef = useRef<WalletVoucher | null>(null);
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
 
   const rawClaimParam = searchParams.get("claim");
 
@@ -108,13 +123,16 @@ export default function VouchersPage() {
       setClaimError(null);
       try {
         const result = await claimVoucherByCode(normalized);
-        setVouchers((prev) => {
-          const exists = prev.some((v) => v.id === result.voucher.id);
-          return exists
-            ? prev.map((v) => (v.id === result.voucher.id ? result.voucher : v))
-            : [result.voucher, ...prev];
-        });
-        void refresh();
+        setVouchers((prev) => upsertWalletVoucher(prev, result.voucher));
+        if (loadingRef.current) {
+          // Đang có refresh() chạy từ trước khi claim -> đợi xong mới đồng bộ lại để không bị ghi đè dữ liệu cũ
+          claimedHoldRef.current = result.voucher;
+          needsPostClaimSyncRef.current = true;
+        } else {
+          claimedHoldRef.current = null;
+          needsPostClaimSyncRef.current = false;
+          void refresh();
+        }
         if (clearInputOnSuccess) setCodeInput("");
         setTab("available");
         setClaimedModal({
@@ -123,12 +141,27 @@ export default function VouchersPage() {
         });
       } catch (err: any) {
         setClaimError(err?.message || "Không thể lưu voucher. Vui lòng thử lại.");
+        if (!loadingRef.current) {
+          void refresh();
+        }
       } finally {
         setClaiming(false);
       }
     },
     [refresh, setVouchers],
   );
+
+  // Nếu có refresh trước claim vừa hoàn tất, giữ voucher vừa nhận và đồng bộ lại sau khi hết loading
+  useEffect(() => {
+    if (loading || !customer || !needsPostClaimSyncRef.current) return;
+    needsPostClaimSyncRef.current = false;
+    const held = claimedHoldRef.current;
+    claimedHoldRef.current = null;
+    if (held) {
+      setVouchers((prev) => upsertWalletVoucher(prev, held));
+    }
+    void refresh();
+  }, [customer, loading, refresh, setVouchers]);
 
   // Luồng auto-claim từ deep link / QR / sau khi quay lại từ /auth
   useEffect(() => {
@@ -138,6 +171,7 @@ export default function VouchersPage() {
     const pendingCode = queryCode || getPendingVoucherCode() || "";
 
     if (!customer) {
+      didInitialRefreshRef.current = false;
       if (pendingCode) {
         setPendingVoucherCode(pendingCode);
         navigate("/auth", {
@@ -162,17 +196,26 @@ export default function VouchersPage() {
     if (pendingCode) {
       if (autoClaimedRef.current === pendingCode) return;
       autoClaimedRef.current = pendingCode;
+      didInitialRefreshRef.current = true;
       clearPendingVoucherCode();
       if (rawClaimParam !== null) {
-        const next = new URLSearchParams(searchParams);
-        next.delete("claim");
-        setSearchParams(next, { replace: true });
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete("claim");
+            return next;
+          },
+          { replace: true },
+        );
       }
       void claimAndOpenModal(pendingCode);
       return;
     }
 
-    void refresh();
+    if (!didInitialRefreshRef.current) {
+      didInitialRefreshRef.current = true;
+      void refresh();
+    }
   }, [
     authPending,
     claimAndOpenModal,
@@ -180,7 +223,6 @@ export default function VouchersPage() {
     navigate,
     rawClaimParam,
     refresh,
-    searchParams,
     setSearchParams,
   ]);
 
