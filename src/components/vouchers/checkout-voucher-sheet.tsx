@@ -1,15 +1,16 @@
-import { CloseCircle, InfoCircle, TickCircle, TicketDiscount } from "iconsax-react";
+import { CloseCircle, InfoCircle, SearchNormal1, TickCircle, Ticket } from "iconsax-react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
-import Button from "@/components/ui/button";
 import Sheet from "@/components/ui/sheet";
+import {
+  VoucherTicketShell,
+  formatTicketValidity,
+} from "@/components/vouchers/voucher-card";
 import { claimVoucherByCode } from "@/data/supabase";
-import { formatExpiry, formatVND } from "@/lib/format";
+import { formatVND } from "@/lib/format";
 import {
   evaluateVoucherForCart,
-  formatVoucherBenefit,
-  formatVoucherCondition,
   normalizeVoucherCode,
 } from "@/lib/voucher";
 import {
@@ -181,30 +182,47 @@ export default function CheckoutVoucherSheet({
     <Sheet open={open} onClose={onClose} title="Chọn voucher ưu đãi">
       {/* Nhập mã nhanh */}
       <div className="px-base pb-md border-b border-hairline-soft space-y-2.5">
+        <div className="flex items-center gap-2">
+          <span className="w-7 h-7 rounded-[9px] bg-[#FFF4E0] text-[#D9820B] flex items-center justify-center shrink-0">
+            <Ticket size={16} variant="Bold" />
+          </span>
+          <span className="text-[14px] font-bold text-ink">Nhập mã voucher</span>
+        </div>
+
         <form onSubmit={handleClaim} className="flex items-center gap-2">
-          <input
-            type="text"
-            value={codeInput}
-            onChange={(e) => {
-              setCodeInput(e.target.value.toUpperCase());
-              if (claimNotice) setClaimNotice(null);
-            }}
-            placeholder="Nhập mã voucher..."
-            aria-label="Nhập mã voucher"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            disabled={claiming}
-            className="flex-1 min-w-0 h-10 px-3.5 rounded-[12px] bg-surface-soft border border-hairline-soft text-[14px] font-semibold text-ink placeholder:font-normal placeholder:text-muted-soft focus:outline-none focus:border-brand transition-colors"
-          />
-          <Button
+          <div className="relative flex-1 min-w-0">
+            <SearchNormal1
+              size={17}
+              variant="Linear"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-soft"
+            />
+            <input
+              type="text"
+              value={codeInput}
+              onChange={(e) => {
+                setCodeInput(e.target.value.toUpperCase());
+                if (claimNotice) setClaimNotice(null);
+              }}
+              placeholder="Nhập mã ưu đãi của bạn"
+              aria-label="Nhập mã voucher"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              disabled={claiming}
+              className="w-full h-10 pl-9 pr-3 rounded-[12px] bg-surface-soft border border-hairline-soft text-[14px] font-semibold text-ink placeholder:font-normal placeholder:text-muted-soft focus:outline-none focus:border-brand transition-colors"
+            />
+          </div>
+          <button
             type="submit"
-            size="sm"
             disabled={claiming || !codeInput.trim()}
-            className="shrink-0"
+            className={`h-10 px-4 rounded-[12px] text-[13px] font-bold text-white transition-colors shrink-0 ${
+              claiming || !codeInput.trim()
+                ? "bg-[#8BB8FA]"
+                : "bg-brand active:opacity-85"
+            }`}
           >
             {claiming ? "Đang áp..." : "Áp dụng"}
-          </Button>
+          </button>
         </form>
 
         {claimNotice && (
@@ -244,13 +262,15 @@ export default function CheckoutVoucherSheet({
               Chưa có voucher nào phù hợp với giỏ hàng hiện tại.
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {eligibleItems.map(({ voucher, evaluation }) => {
                 const isSelected = selectedVoucherId === voucher.voucher_id;
-                const scopeLabel =
-                  voucher.scope === "product"
-                    ? voucher.product_name ?? "Sản phẩm chỉ định"
-                    : "Toàn cửa hàng";
+                const scopeText =
+                  voucher.description ||
+                  (voucher.scope === "product"
+                    ? `Áp dụng: ${voucher.product_name ?? "Sản phẩm chỉ định"}`
+                    : "Áp dụng toàn cửa hàng");
+                const validity = formatTicketValidity(voucher);
 
                 return (
                   <button
@@ -260,57 +280,51 @@ export default function CheckoutVoucherSheet({
                       onSelectVoucher(voucher.voucher_id);
                       onClose();
                     }}
-                    className={`w-full text-left rounded-[16px] border p-3.5 transition-colors ${
-                      isSelected
-                        ? "border-brand bg-brand-soft/35"
-                        : "border-hairline-soft bg-surface active:bg-surface-soft"
-                    }`}
+                    className="w-full text-left block active:opacity-90 transition-opacity"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="px-2 py-0.5 rounded-[7px] bg-surface-subtle font-mono text-[11px] font-bold text-ink">
-                            {voucher.code}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold max-w-[180px] truncate ${
-                              voucher.scope === "product"
-                                ? "bg-accent-soft text-accent-dark"
-                                : "bg-brand-soft text-brand"
-                            }`}
-                          >
-                            <TicketDiscount size={12} variant="Linear" className="shrink-0" />
-                            <span className="truncate">{scopeLabel}</span>
-                          </span>
-                        </div>
-
-                        <div className="text-[15px] font-bold text-brand leading-[1.3]">
-                          {formatVoucherBenefit(voucher)}
-                        </div>
-                        <div className="text-[13px] font-semibold text-ink line-clamp-1">
-                          {voucher.name}
-                        </div>
-                        <div className="text-[12px] text-muted leading-[1.4]">
-                          {formatVoucherCondition(voucher)}
-                        </div>
-                        {voucher.expires_at && (
-                          <div className="text-[11px] text-muted-soft tabular-nums">
-                            HSD: {formatExpiry(voucher.expires_at)}
+                    <VoucherTicketShell
+                      voucher={voucher}
+                      compact
+                      notchBgClass="bg-surface"
+                      className={
+                        isSelected
+                          ? "!border-brand ring-2 ring-brand/15"
+                          : ""
+                      }
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="text-[14px] leading-[1.3] font-bold text-ink line-clamp-1 flex-1 min-w-0">
+                            {voucher.name}
                           </div>
-                        )}
+                          {isSelected ? (
+                            <TickCircle size={19} variant="Bold" className="text-brand shrink-0" />
+                          ) : (
+                            <span className="w-[19px] h-[19px] rounded-full border-2 border-hairline shrink-0" />
+                          )}
+                        </div>
+                        <p className="text-[12px] text-muted mt-1 line-clamp-1 leading-[1.35]">
+                          {scopeText}
+                        </p>
+                        <div className="text-[11px] text-muted-soft mt-0.5 tabular-nums">
+                          Mã: <span className="font-mono font-semibold text-ink">{voucher.code}</span> · Tối thiểu {formatVND(voucher.min_order_amount)}
+                        </div>
                       </div>
 
-                      <div className="flex flex-col items-end justify-between gap-2 shrink-0 self-stretch">
-                        {isSelected ? (
-                          <TickCircle size={20} variant="Bold" className="text-brand" />
-                        ) : (
-                          <span className="w-5 h-5 rounded-full border-2 border-hairline" />
-                        )}
-                        <span className="px-2 py-0.5 rounded-[8px] bg-success-bg text-success-text text-[12px] font-bold tabular-nums">
+                      <div className="flex items-end justify-between gap-2 pt-1">
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-semibold tracking-wider text-muted-soft uppercase">
+                            {validity.heading}
+                          </div>
+                          <div className="text-[11px] font-medium text-muted tabular-nums truncate">
+                            {validity.value}
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full bg-success-bg text-success-text text-[12px] font-bold tabular-nums shrink-0">
                           -{formatVND(evaluation.discountAmount)}
                         </span>
                       </div>
-                    </div>
+                    </VoucherTicketShell>
                   </button>
                 );
               })}
@@ -352,30 +366,36 @@ export default function CheckoutVoucherSheet({
             <h3 className="text-[12px] font-bold text-muted uppercase tracking-wide">
               Chưa đủ điều kiện ({ineligibleItems.length})
             </h3>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {ineligibleItems.map(({ voucher, evaluation }) => {
                 const isNeutralStatus =
                   evaluation.statusTag === "expired" ||
                   evaluation.statusTag === "exhausted";
                 return (
-                  <div
+                  <VoucherTicketShell
                     key={voucher.id}
-                    className="rounded-[14px] border border-hairline-soft bg-surface-soft p-3.5 opacity-75 space-y-1.5"
+                    voucher={voucher}
+                    muted
+                    compact
+                    notchBgClass="bg-surface"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-2 py-0.5 rounded-[7px] bg-surface border border-hairline-soft font-mono text-[11px] font-bold text-ink">
-                        {voucher.code}
-                      </span>
-                      <span className="text-[12px] font-semibold text-muted truncate">
-                        {formatVoucherBenefit(voucher)}
-                      </span>
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="text-[14px] leading-[1.3] font-bold text-ink line-clamp-1 flex-1 min-w-0">
+                          {voucher.name}
+                        </div>
+                        <span className="px-2 py-0.5 rounded-[7px] bg-surface-subtle font-mono text-[10px] font-bold text-ink shrink-0">
+                          {voucher.code}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-muted-soft mt-0.5 tabular-nums">
+                        Đơn tối thiểu: {formatVND(voucher.min_order_amount)}
+                      </div>
                     </div>
-                    <div className="text-[13px] font-semibold text-ink line-clamp-1">
-                      {voucher.name}
-                    </div>
+
                     {evaluation.reason && (
                       <div
-                        className={`flex items-start gap-1.5 text-[12px] font-medium leading-[1.4] ${
+                        className={`flex items-start gap-1.5 text-[12px] font-medium leading-[1.4] pt-1 ${
                           isNeutralStatus ? "text-muted" : "text-warning-text"
                         }`}
                       >
@@ -383,7 +403,7 @@ export default function CheckoutVoucherSheet({
                         <span>{evaluation.reason}</span>
                       </div>
                     )}
-                  </div>
+                  </VoucherTicketShell>
                 );
               })}
             </div>

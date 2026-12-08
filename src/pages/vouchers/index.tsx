@@ -1,4 +1,4 @@
-import { CloseCircle, ScanBarcode, TicketDiscount } from "iconsax-react";
+import { CloseCircle, ScanBarcode, SearchNormal1, Ticket, TicketDiscount } from "iconsax-react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -48,20 +48,24 @@ function VoucherCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="w-full bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-3"
+      className="w-full bg-surface rounded-[18px] border border-hairline-soft shadow-card flex overflow-hidden"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="h-5 w-28 rounded-full vt88-shimmer" />
-        <div className="h-5 w-20 rounded-full vt88-shimmer" />
+      <div className="w-[112px] shrink-0 p-3 flex flex-col items-center justify-center gap-2 bg-brand-soft/45 border-r-2 border-dashed border-hairline-soft">
+        <div className="w-11 h-11 rounded-full vt88-shimmer" />
+        <div className="h-4 w-16 rounded-[6px] vt88-shimmer" />
+        <div className="h-3 w-14 rounded-[6px] vt88-shimmer" />
       </div>
-      <div className="space-y-1.5">
-        <div className="h-6 w-40 rounded-[8px] vt88-shimmer" />
-        <div className="h-4 w-56 rounded-[6px] vt88-shimmer" />
-        <div className="h-3.5 w-48 rounded-[6px] vt88-shimmer" />
-      </div>
-      <div className="pt-3 border-t border-hairline-soft flex items-center justify-between gap-2">
-        <div className="h-7 w-24 rounded-[10px] vt88-shimmer" />
-        <div className="h-8 w-20 rounded-[10px] vt88-shimmer" />
+      <div className="flex-1 min-w-0 p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="h-4 w-32 rounded-[6px] vt88-shimmer" />
+          <div className="h-5 w-16 rounded-[8px] vt88-shimmer" />
+        </div>
+        <div className="h-3.5 w-44 rounded-[6px] vt88-shimmer" />
+        <div className="h-3 w-28 rounded-[6px] vt88-shimmer" />
+        <div className="pt-1.5 flex items-end justify-between gap-2">
+          <div className="h-5 w-24 rounded-[6px] vt88-shimmer" />
+          <div className="h-8 w-24 rounded-full vt88-shimmer" />
+        </div>
       </div>
     </div>
   );
@@ -290,44 +294,62 @@ export default function VouchersPage() {
     <Page noBottomNavSpace>
       <div className="space-y-4">
         {/* Nhập mã & quét QR */}
-        <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card space-y-3">
-          <form onSubmit={handleSubmit} className="flex items-center gap-2">
-            <input
-              type="text"
-              value={codeInput}
-              onChange={(e) => {
-                setCodeInput(e.target.value.toUpperCase());
-                if (claimError) setClaimError(null);
-              }}
-              placeholder="Nhập mã voucher..."
-              aria-label="Nhập mã voucher"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-              disabled={claiming}
-              className="flex-1 min-w-0 h-10 px-3.5 rounded-[12px] bg-surface-soft border border-hairline-soft text-[14px] font-semibold text-ink placeholder:font-normal placeholder:text-muted-soft focus:outline-none focus:border-brand transition-colors"
-            />
-            <Button
-              type="submit"
-              size="sm"
-              disabled={claiming || !codeInput.trim()}
-              className="shrink-0"
-            >
-              {claiming ? "Đang lưu..." : "Lưu"}
-            </Button>
-          </form>
+        <section className="bg-surface rounded-[20px] border border-hairline-soft p-4 shadow-[0_2px_12px_rgba(16,39,71,0.05)] space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-[10px] bg-[#FFF4E0] text-[#D9820B] flex items-center justify-center shrink-0">
+                <Ticket size={18} variant="Bold" />
+              </span>
+              <h2 className="text-[15px] font-bold text-ink">Nhập mã voucher</h2>
+            </div>
 
-          <Button
-            type="button"
-            variant="soft"
-            size="sm"
-            fullWidth
-            leftIcon={<ScanBarcode size={18} variant="Linear" />}
-            onClick={() => void handleScanQR()}
-            disabled={claiming || scanning}
-          >
-            {scanning ? "Đang mở camera..." : "Quét mã QR"}
-          </Button>
+            <button
+              type="button"
+              onClick={() => void handleScanQR()}
+              disabled={claiming || scanning}
+              className="inline-flex items-center gap-1 text-[13px] font-semibold text-brand active:opacity-75 disabled:opacity-50"
+            >
+              <ScanBarcode size={16} variant="Linear" />
+              <span>{scanning ? "Đang mở..." : "Quét QR"}</span>
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
+            <div className="relative flex-1 min-w-0">
+              <SearchNormal1
+                size={18}
+                variant="Linear"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-soft"
+              />
+              <input
+                type="text"
+                value={codeInput}
+                onChange={(e) => {
+                  setCodeInput(e.target.value.toUpperCase());
+                  if (claimError) setClaimError(null);
+                }}
+                placeholder="Nhập mã ưu đãi của bạn"
+                aria-label="Nhập mã voucher"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                disabled={claiming}
+                className="w-full h-11 pl-10 pr-3.5 rounded-[14px] bg-surface-soft border border-hairline-soft text-[14px] font-semibold text-ink placeholder:font-normal placeholder:text-muted-soft focus:outline-none focus:border-brand transition-colors"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={claiming || !codeInput.trim()}
+              className={`h-11 px-5 rounded-[14px] text-[14px] font-bold text-white transition-colors shrink-0 ${
+                claiming || !codeInput.trim()
+                  ? "bg-[#8BB8FA]"
+                  : "bg-brand active:opacity-85"
+              }`}
+            >
+              {claiming ? "Đang áp..." : "Áp dụng"}
+            </button>
+          </form>
 
           {claimError && (
             <div

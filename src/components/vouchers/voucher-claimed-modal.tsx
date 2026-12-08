@@ -2,8 +2,11 @@ import { Gift, TicketDiscount } from "iconsax-react";
 import { useEffect } from "react";
 
 import Button from "@/components/ui/button";
-import { formatExpiry } from "@/lib/format";
-import { formatVoucherBenefit, formatVoucherCondition } from "@/lib/voucher";
+import {
+  VoucherTicketShell,
+  formatTicketValidity,
+} from "@/components/vouchers/voucher-card";
+import { formatVND } from "@/lib/format";
 import type { WalletVoucher } from "@/types";
 
 interface Props {
@@ -31,10 +34,12 @@ export default function VoucherClaimedModal({
 
   if (!open || !voucher) return null;
 
-  const scopeLabel =
-    voucher.scope === "product"
-      ? voucher.product_name ?? "Sản phẩm chỉ định"
-      : "Toàn cửa hàng";
+  const scopeText =
+    voucher.description ||
+    (voucher.scope === "product"
+      ? `Áp dụng: ${voucher.product_name ?? "Sản phẩm chỉ định"}`
+      : "Áp dụng toàn cửa hàng");
+  const validity = formatTicketValidity(voucher);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-base">
@@ -47,19 +52,19 @@ export default function VoucherClaimedModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="voucher-claimed-title"
-        className="relative w-full max-w-[356px] rounded-[24px] bg-surface border border-hairline-soft p-lg text-center shadow-float"
+        className="relative w-full max-w-[364px] rounded-[24px] bg-surface border border-hairline-soft p-5 text-center shadow-float"
       >
         <div
-          className={`mx-auto mb-md flex h-16 w-16 items-center justify-center rounded-full ${
+          className={`mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full ${
             alreadyClaimed
               ? "bg-brand-soft text-brand"
               : "bg-success-bg text-success-text"
           }`}
         >
           {alreadyClaimed ? (
-            <TicketDiscount size={36} variant="Bold" />
+            <TicketDiscount size={32} variant="Bold" />
           ) : (
-            <Gift size={36} variant="Bold" />
+            <Gift size={32} variant="Bold" />
           )}
         </div>
 
@@ -70,49 +75,44 @@ export default function VoucherClaimedModal({
           {alreadyClaimed ? "Voucher đã có trong ví" : "Nhận voucher thành công!"}
         </h2>
 
-        <p className="mt-xs text-[13px] leading-[1.5] text-muted">
+        <p className="mt-1 text-[13px] leading-[1.5] text-muted">
           {alreadyClaimed
             ? "Mã ưu đãi này đã được lưu sẵn trong ví voucher của bạn."
             : "Ưu đãi đã được lưu vào ví voucher để bạn dùng khi đặt hàng."}
         </p>
 
-        {/* Voucher highlight box */}
-        <div className="mt-4 rounded-[16px] bg-surface-soft border border-hairline-soft p-3.5 text-left space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold truncate ${
-                voucher.scope === "product"
-                  ? "bg-accent-soft text-accent-dark"
-                  : "bg-brand-soft text-brand"
-              }`}
-            >
-              {scopeLabel}
-            </span>
-            <span className="px-2 py-0.5 rounded-[8px] bg-surface border border-hairline-soft font-mono text-[11px] font-bold text-ink shrink-0">
-              {voucher.code}
-            </span>
-          </div>
-
-          <div className="text-[20px] leading-[1.25] font-bold text-brand tracking-[-0.2px] pt-0.5">
-            {formatVoucherBenefit(voucher)}
-          </div>
-
-          <div className="text-[14px] font-semibold text-ink line-clamp-1">
-            {voucher.name}
-          </div>
-
-          <div className="text-[12px] text-muted leading-[1.4]">
-            {formatVoucherCondition(voucher)}
-          </div>
-
-          {voucher.expires_at && (
-            <div className="text-[11px] text-muted-soft tabular-nums">
-              HSD: {formatExpiry(voucher.expires_at)}
+        {/* Thẻ voucher 2 cột */}
+        <div className="mt-4 text-left">
+          <VoucherTicketShell voucher={voucher} compact notchBgClass="bg-surface">
+            <div>
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-[14px] leading-[1.3] font-bold text-ink line-clamp-1 flex-1 min-w-0">
+                  {voucher.name}
+                </div>
+                <span className="px-2 py-0.5 rounded-[7px] bg-surface-subtle font-mono text-[10px] font-bold text-ink shrink-0">
+                  {voucher.code}
+                </span>
+              </div>
+              <p className="text-[12px] text-muted mt-1 line-clamp-1 leading-[1.4]">
+                {scopeText}
+              </p>
+              <div className="text-[11px] text-muted-soft mt-0.5 tabular-nums">
+                Đơn tối thiểu: {formatVND(voucher.min_order_amount)}
+              </div>
             </div>
-          )}
+
+            <div className="pt-1">
+              <div className="text-[10px] font-semibold tracking-wider text-muted-soft uppercase">
+                {validity.heading}
+              </div>
+              <div className="text-[11px] font-medium text-muted tabular-nums">
+                {validity.value}
+              </div>
+            </div>
+          </VoucherTicketShell>
         </div>
 
-        <div className="mt-lg space-y-sm">
+        <div className="mt-5 space-y-2">
           <Button fullWidth onClick={() => onUseNow(voucher)}>
             Dùng ngay
           </Button>
