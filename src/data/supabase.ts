@@ -633,24 +633,16 @@ export async function fetchAffiliateData(
     }
   }
 
-  // 2. Who referred me?
-  const { data: myReferral } = await supabase
-    .from("referrals")
-    .select("referrer_id")
-    .eq("referee_id", customerId)
-    .maybeSingle();
-
+  // 2. Who referred me? (Supports both external Dealer and CTV customer)
   let referrer: AffiliateStats["referrer"] = undefined;
-  if (myReferral) {
-    // Use RPC for referrer info too
-    const { data: refCustomers } = await supabase
-      .rpc("get_customer_public_info", { p_customer_ids: [myReferral.referrer_id] });
-    type PubInfo = { id: string; name: string; avatar_url: string | null };
-    const refCustomer = (refCustomers as PubInfo[] | null)?.[0];
-    if (refCustomer) {
+  const { data: refInfo, error: refInfoError } = await supabase.rpc("get_my_referrer_info");
+  if (!refInfoError && refInfo && typeof refInfo === "object" && "name" in refInfo) {
+    const info = refInfo as { type?: "dealer" | "customer"; name?: string; avatar_url?: string | null };
+    if (info.name) {
       referrer = {
-        name: refCustomer.name,
-        avatar_url: refCustomer.avatar_url ?? undefined,
+        type: info.type,
+        name: info.name,
+        avatar_url: info.avatar_url ?? undefined,
       };
     }
   }

@@ -227,7 +227,7 @@ export interface AffiliateStats {
   total_withdrawn: number;
   balance: number;
   total_referees: number;
-  referrer?: { name: string; avatar_url?: string };
+  referrer?: { type?: "dealer" | "customer"; name: string; avatar_url?: string };
 }
 
 export interface TutorialVideo {

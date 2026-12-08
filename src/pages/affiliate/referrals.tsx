@@ -40,7 +40,14 @@ export function ReferrerCard({ referrer }: { referrer?: AffiliateStats["referrer
         </span>
       )}
       <div className="min-w-0">
-        <h2 className="text-xs font-medium text-[#53647c]">Người giới thiệu bạn</h2>
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-xs font-medium text-[#53647c]">Người giới thiệu bạn</h2>
+          {referrer?.type === "dealer" && (
+            <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[10px] font-semibold text-brand">
+              Đại lý
+            </span>
+          )}
+        </div>
         <p className="mt-0.5 break-words text-[15px] font-semibold text-[#102747]">
           {referrer?.name || "Chưa ghi nhận người giới thiệu"}
         </p>

@@ -269,11 +269,16 @@ function DashboardCard({
               <UserOctagon size={15} variant="Linear" aria-hidden="true" />
             </span>
           )}
-          <div className="min-w-0 flex-1 text-[12px]">
-            <span className="text-muted">Người giới thiệu bạn: </span>
+          <div className="min-w-0 flex-1 text-[12px] flex items-center gap-1.5 flex-wrap">
+            <span className="text-muted">Người giới thiệu bạn:</span>
             <span className="font-semibold text-ink">
               {stats.referrer?.name || "Chưa ghi nhận"}
             </span>
+            {stats.referrer?.type === "dealer" && (
+              <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand">
+                Đại lý
+              </span>
+            )}
           </div>
         </div>
       </section>
