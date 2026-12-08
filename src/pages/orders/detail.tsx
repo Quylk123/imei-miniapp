@@ -13,7 +13,7 @@ import {
   TruckFast,
   type IconProps,
 } from "iconsax-react";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { useParams } from "react-router-dom";
 
@@ -380,7 +380,20 @@ export default function OrderDetailPage() {
               <Row label="Phí vận chuyển" value={formatVND(order.shipping_fee)} />
             )}
             {order.discount > 0 && (
-              <Row label="Giảm giá" value={`-${formatVND(order.discount)}`} />
+              <Row
+                label={
+                  <span className="inline-flex items-center gap-1.5 flex-wrap">
+                    <span>Giảm giá</span>
+                    {order.voucher_code && (
+                      <span className="px-2 py-0.5 rounded-[8px] bg-brand-soft text-brand font-mono text-[11px] font-bold">
+                        {order.voucher_code}
+                      </span>
+                    )}
+                  </span>
+                }
+                value={`-${formatVND(order.discount)}`}
+                valueClassName="text-success-text"
+              />
             )}
           </div>
           <div className="mt-3 pt-3 border-t border-hairline-soft flex items-center justify-between">
@@ -404,11 +417,21 @@ export default function OrderDetailPage() {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({
+  label,
+  value,
+  valueClassName = "text-ink",
+}: {
+  label: ReactNode;
+  value: string;
+  valueClassName?: string;
+}) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="text-muted">{label}</span>
-      <span className="font-semibold text-ink text-right tabular-nums">{value}</span>
+      <span className="text-muted min-w-0">{label}</span>
+      <span className={`font-semibold text-right tabular-nums shrink-0 ${valueClassName}`}>
+        {value}
+      </span>
     </div>
   );
 }

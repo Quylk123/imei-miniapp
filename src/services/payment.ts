@@ -76,6 +76,7 @@ export interface StartPhysicalPaymentInput {
   shipping_address: ShippingAddress;
   shipping_fee?: number;
   notes?: string;
+  voucher_id?: string | null;
   onOrderCreated?: (orderId: number) => void;
 }
 

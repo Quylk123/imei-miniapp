@@ -1,11 +1,14 @@
-import { ArrowRight2, Location } from "iconsax-react";
+import { ArrowRight2, Location, TicketDiscount } from "iconsax-react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
+import CheckoutVoucherSheet from "@/components/vouchers/checkout-voucher-sheet";
+import { releaseMyOrderVoucher } from "@/data/supabase";
 import { formatVND } from "@/lib/format";
+import { evaluateVoucherForCart, selectBestVoucher } from "@/lib/voucher";
 import { listenPaymentEvents, pollOrderPaid, startPhysicalPayment } from "@/services/payment";
 import {
   authPendingAtom,
@@ -13,10 +16,13 @@ import {
   cartSubtotalAtom,
   clearCartAtom,
   customerAtom,
+  customerDataLoadingAtom,
+  myVouchersAtom,
   paymentSuccessNoticeAtom,
+  refreshCustomerDataAtom,
   shippingDraftAtom,
 } from "@/state/atoms";
-import type { ShippingAddress } from "@/types";
+import type { ShippingAddress, WalletVoucher } from "@/types";
 
 const SHIPPING_FEE = 30000;
 
@@ -38,16 +44,89 @@ export default function CheckoutPage() {
   const authPending = useAtomValue(authPendingAtom);
   const cart = useAtomValue(cartAtom);
   const subtotal = useAtomValue(cartSubtotalAtom);
+  const vouchers = useAtomValue(myVouchersAtom);
+  const customerDataLoading = useAtomValue(customerDataLoadingAtom);
+  const refreshCustomerData = useSetAtom(refreshCustomerDataAtom);
   const [shipping] = useAtom(shippingDraftAtom);
   const clearCart = useSetAtom(clearCartAtom);
   const setPaymentSuccess = useSetAtom(paymentSuccessNoticeAtom);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [voucherMode, setVoucherMode] = useState<"auto" | "manual" | "none">("auto");
+  const [manualVoucherId, setManualVoucherId] = useState<string | null>(null);
+  const [voucherSheetOpen, setVoucherSheetOpen] = useState(false);
+  const [recentClaimed, setRecentClaimed] = useState<WalletVoucher | null>(null);
   const pendingOrderRef = useRef<number | null>(null);
   const stopPollRef = useRef<(() => void) | null>(null);
 
-  const total = subtotal + SHIPPING_FEE;
+  const effectiveVouchers = useMemo(() => {
+    if (!recentClaimed) return vouchers;
+    if (vouchers.some((v) => v.voucher_id === recentClaimed.voucher_id)) {
+      return vouchers;
+    }
+    return [recentClaimed, ...vouchers];
+  }, [vouchers, recentClaimed]);
+
+  useEffect(() => {
+    if (
+      !customerDataLoading &&
+      recentClaimed &&
+      vouchers.some((v) => v.voucher_id === recentClaimed.voucher_id)
+    ) {
+      setRecentClaimed(null);
+    }
+  }, [customerDataLoading, recentClaimed, vouchers]);
+
+  const bestSelection = useMemo(
+    () => selectBestVoucher(effectiveVouchers, cart),
+    [effectiveVouchers, cart],
+  );
+
+  const eligibleCount = useMemo(
+    () =>
+      effectiveVouchers.filter((v) => evaluateVoucherForCart(v, cart).eligible).length,
+    [effectiveVouchers, cart],
+  );
+
+  const manualEvaluation = useMemo(() => {
+    if (voucherMode !== "manual" || !manualVoucherId) return null;
+    const candidate = effectiveVouchers.find((v) => v.voucher_id === manualVoucherId);
+    if (!candidate) return null;
+    const evaluation = evaluateVoucherForCart(candidate, cart);
+    if (!evaluation.eligible || evaluation.discountAmount <= 0) return null;
+    return { voucher: candidate, discountAmount: evaluation.discountAmount };
+  }, [voucherMode, manualVoucherId, effectiveVouchers, cart]);
+
+  useEffect(() => {
+    if (voucherMode === "manual" && !manualEvaluation) {
+      setVoucherMode("auto");
+      setManualVoucherId(null);
+    }
+  }, [voucherMode, manualEvaluation]);
+
+  const resolvedSelection =
+    voucherMode === "none"
+      ? null
+      : voucherMode === "manual"
+        ? manualEvaluation ?? bestSelection
+        : bestSelection;
+
+  const resolvedMode: "auto" | "manual" | "none" =
+    voucherMode === "none"
+      ? "none"
+      : voucherMode === "manual" && manualEvaluation
+        ? "manual"
+        : "auto";
+
+  const activeVoucher = resolvedSelection?.voucher ?? null;
+  const discount = resolvedSelection?.discountAmount ?? 0;
+  const total = Math.max(0, subtotal - discount) + SHIPPING_FEE;
   const addressOk = isAddressComplete(shipping);
+
+  useEffect(() => {
+    if (!customer) return;
+    void refreshCustomerData();
+  }, [customer?.id, refreshCustomerData]);
 
   useEffect(() => {
     if (authPending) return;
@@ -73,12 +152,20 @@ export default function CheckoutPage() {
       navigate("/", { replace: true });
     };
 
+    const releaseOrderVoucher = (failedOrderId: number | null) => {
+      if (failedOrderId == null) return;
+      void releaseMyOrderVoucher(failedOrderId)
+        .catch(() => false)
+        .finally(() => void refreshCustomerData());
+    };
+
     const unlisten = listenPaymentEvents((result) => {
       const orderId = pendingOrderRef.current;
       if (!orderId) return;
 
       switch (result.resultCode) {
         case 1:
+          void refreshCustomerData();
           finishSuccess(orderId);
           break;
         case 0:
@@ -86,23 +173,33 @@ export default function CheckoutPage() {
           setSubmitting(false);
           stopPollRef.current?.();
           stopPollRef.current = pollOrderPaid({ orderId }, () => {
+            void refreshCustomerData();
             finishSuccess(orderId);
           });
           break;
-        case -1:
+        case -1: {
+          const failedOrderId = pendingOrderRef.current;
           pendingOrderRef.current = null;
+          releaseOrderVoucher(failedOrderId);
           setError(result.message ?? "Thanh toán thất bại. Vui lòng thử lại.");
           setSubmitting(false);
           break;
-        case -2:
+        }
+        case -2: {
+          const failedOrderId = pendingOrderRef.current;
           pendingOrderRef.current = null;
+          releaseOrderVoucher(failedOrderId);
           setError("Bạn đã hủy thanh toán.");
           setSubmitting(false);
           break;
-        default:
+        }
+        default: {
+          const failedOrderId = pendingOrderRef.current;
           pendingOrderRef.current = null;
+          releaseOrderVoucher(failedOrderId);
           setError(result.message ?? "Đã xảy ra lỗi, vui lòng thử lại.");
           setSubmitting(false);
+        }
       }
     });
 
@@ -111,15 +208,29 @@ export default function CheckoutPage() {
       stopPollRef.current?.();
       stopPollRef.current = null;
     };
-  }, [customer, clearCart, navigate, setPaymentSuccess]);
+  }, [customer, clearCart, navigate, setPaymentSuccess, refreshCustomerData]);
 
   if (!customer || cart.length === 0) return null;
 
+  const handleSelectVoucher = (voucherId: string | null) => {
+    if (voucherId === null) {
+      setVoucherMode("none");
+      setManualVoucherId(null);
+    } else {
+      setVoucherMode("manual");
+      setManualVoucherId(voucherId);
+    }
+  };
+
   const onPlaceOrder = async () => {
+    if (submitting) return;
     if (!addressOk) {
       navigate("/shipping-address");
       return;
     }
+    stopPollRef.current?.();
+    stopPollRef.current = null;
+    pendingOrderRef.current = null;
     setSubmitting(true);
     setError(null);
     try {
@@ -128,6 +239,7 @@ export default function CheckoutPage() {
         items: cart.map((it) => ({ product_id: it.product_id, quantity: it.quantity })),
         shipping_address: shipping,
         shipping_fee: SHIPPING_FEE,
+        voucher_id: activeVoucher?.voucher_id ?? null,
         onOrderCreated: (id) => {
           pendingOrderRef.current = id;
         },
@@ -136,6 +248,15 @@ export default function CheckoutPage() {
       pendingOrderRef.current = order_id;
     } catch (err: any) {
       console.error("[checkout] startPhysicalPayment failed:", err);
+      const failedOrderId = pendingOrderRef.current;
+      pendingOrderRef.current = null;
+      if (failedOrderId != null) {
+        void releaseMyOrderVoucher(failedOrderId)
+          .catch(() => false)
+          .finally(() => void refreshCustomerData());
+      } else {
+        void refreshCustomerData();
+      }
       setError(err?.message ?? "Tạo đơn thất bại. Vui lòng thử lại.");
       setSubmitting(false);
     }
@@ -220,11 +341,87 @@ export default function CheckoutPage() {
           </ul>
         </section>
 
+        {/* Voucher ưu đãi */}
+        <section className="bg-surface rounded-[16px] border border-hairline-soft p-4 shadow-card">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <h2 className="text-[15px] font-bold text-ink">Voucher ưu đãi</h2>
+            <button
+              type="button"
+              onClick={() => setVoucherSheetOpen(true)}
+              className="text-[13px] font-semibold text-brand active:opacity-75"
+            >
+              {activeVoucher ? "Đổi" : "Chọn"}
+            </button>
+          </div>
+
+          {activeVoucher ? (
+            <button
+              type="button"
+              onClick={() => setVoucherSheetOpen(true)}
+              className="w-full text-left rounded-[12px] bg-surface-soft border border-hairline-soft px-3 py-2.5 flex items-center justify-between gap-3 active:bg-surface-subtle transition-colors"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-[10px] bg-brand-soft text-brand flex items-center justify-center shrink-0">
+                  <TicketDiscount size={18} variant="Linear" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="px-2 py-0.5 rounded-[7px] bg-surface border border-hairline-soft font-mono text-[11px] font-bold text-ink">
+                      {activeVoucher.code}
+                    </span>
+                    {resolvedMode === "auto" && (
+                      <span className="px-2 py-0.5 rounded-full bg-success-bg text-success-text text-[11px] font-semibold">
+                        Tự động áp
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[12px] text-muted mt-0.5 truncate">
+                    {activeVoucher.name}
+                  </div>
+                </div>
+              </div>
+              <span className="text-[14px] font-bold text-success-text tabular-nums shrink-0">
+                -{formatVND(discount)}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setVoucherSheetOpen(true)}
+              className="w-full text-left rounded-[12px] bg-surface-soft border border-hairline-soft px-3 py-2.5 flex items-center justify-between gap-3 active:bg-surface-subtle transition-colors"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-[10px] bg-surface-subtle text-muted flex items-center justify-center shrink-0">
+                  <TicketDiscount size={18} variant="Linear" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-ink">
+                    Chọn hoặc nhập mã voucher
+                  </div>
+                  {eligibleCount > 0 && (
+                    <div className="text-[12px] font-medium text-brand mt-0.5">
+                      {eligibleCount} mã khả dụng
+                    </div>
+                  )}
+                </div>
+              </div>
+              <ArrowRight2 size={16} variant="Linear" className="text-muted shrink-0" />
+            </button>
+          )}
+        </section>
+
         {/* Tóm tắt */}
         <section className="bg-surface rounded-[16px] border border-hairline-soft p-4 shadow-card">
           <h2 className="text-[15px] font-bold text-ink mb-3">Tóm tắt</h2>
           <div className="space-y-2 text-[14px] leading-[1.4]">
             <Row label="Tạm tính" value={formatVND(subtotal)} />
+            {discount > 0 && activeVoucher && (
+              <Row
+                label={`Giảm giá voucher (${activeVoucher.code})`}
+                value={`-${formatVND(discount)}`}
+                valueClassName="text-success-text"
+              />
+            )}
             <Row label="Phí vận chuyển" value={formatVND(SHIPPING_FEE)} />
           </div>
           <div className="mt-3 pt-3 border-t border-hairline-soft flex items-center justify-between">
@@ -267,15 +464,35 @@ export default function CheckoutPage() {
           </Button>
         </div>
       </div>
+
+      <CheckoutVoucherSheet
+        open={voucherSheetOpen}
+        onClose={() => setVoucherSheetOpen(false)}
+        vouchers={effectiveVouchers}
+        cart={cart}
+        selectedVoucherId={activeVoucher?.voucher_id ?? null}
+        onSelectVoucher={handleSelectVoucher}
+        onVoucherClaimed={(voucher) => setRecentClaimed(voucher)}
+      />
     </Page>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({
+  label,
+  value,
+  valueClassName = "text-ink",
+}: {
+  label: string;
+  value: string;
+  valueClassName?: string;
+}) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="flex items-center justify-between gap-3">
       <span className="text-muted">{label}</span>
-      <span className="font-semibold text-ink tabular-nums">{value}</span>
+      <span className={`font-semibold tabular-nums shrink-0 ${valueClassName}`}>
+        {value}
+      </span>
     </div>
   );
 }
