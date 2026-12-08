@@ -41,3 +41,43 @@ test("referral list shows who invited the member and filters people they invited
     await server.close();
   }
 });
+
+test("deep-link ref extraction works across OpenApp path, routeParams, search, and hash", async () => {
+  const { extractDeepLinkParam, normalizeReferrerPhone } = await import(
+    "../src/lib/deep-link.ts"
+  );
+
+  // Normalization cases
+  assert.equal(normalizeReferrerPhone("0365661559"), "0365661559");
+  assert.equal(normalizeReferrerPhone(" 0365 661 559 "), "0365661559");
+  assert.equal(normalizeReferrerPhone("+84365661559"), "0365661559");
+  assert.equal(normalizeReferrerPhone("84365661559"), "0365661559");
+  assert.equal(normalizeReferrerPhone("12345"), null);
+  assert.equal(normalizeReferrerPhone(""), null);
+
+  // Multi-source extraction priority
+  assert.equal(
+    extractDeepLinkParam("ref", { openAppPath: "/help/videos?ref=0365661559" }),
+    "0365661559",
+  );
+  assert.equal(
+    extractDeepLinkParam("ref", { routeParams: { ref: "0365661559" } }),
+    "0365661559",
+  );
+  assert.equal(
+    extractDeepLinkParam("ref", { search: "?ref=0365661559" }),
+    "0365661559",
+  );
+  assert.equal(
+    extractDeepLinkParam("ref", { hash: "#/help/videos?ref=0365661559" }),
+    "0365661559",
+  );
+  assert.equal(
+    extractDeepLinkParam("ref", {
+      openAppPath: "/help/videos?ref=0911111111",
+      routeParams: { ref: "0922222222" },
+      search: "?ref=0933333333",
+    }),
+    "0911111111",
+  );
+});

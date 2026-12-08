@@ -1,7 +1,8 @@
 import { useSetAtom } from "jotai";
 import { useEffect, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { getSystemInfo } from "zmp-sdk";
-import { events, EventName } from "zmp-sdk/apis";
+import { events, EventName, getRouteParams } from "zmp-sdk/apis";
 import {
   AnimationRoutes,
   App,
@@ -15,46 +16,85 @@ import { AppProps } from "zmp-ui/app";
 import PaymentSuccessModal from "@/components/common/payment-success-modal";
 import AppHeader from "@/components/layout/app-header";
 import BottomNav from "@/components/layout/bottom-nav";
+import { extractDeepLinkParam, normalizeReferrerPhone } from "@/lib/deep-link";
 import { routes } from "@/routes";
 import { autoLoginAtom, loadCatalogAtom } from "@/state/atoms";
 import { setStoredReferrerPhone } from "@/services/zalo-auth";
 
 const PAYMENT_REDIRECT_PATH = "/order-success";
 
+function safeGetRouteParams(): Record<string, unknown> | null {
+  try {
+    return getRouteParams() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Detect deep link params:
- *  - ?imei= → redirect to /activate
- *  - ?ref=  → store referrer's phone for affiliate tracking
+ *  - ?imei= → redirect to /activate (once per session)
+ *  - ?ref=  → store referrer's phone for affiliate tracking (multi-source + warm reopen)
  */
 function DeepLinkHandler() {
   const navigate = useNavigate();
-  // Process the deep link ONCE per app session. Without this guard, zmp-ui's
-  // `useNavigate` returns a new function reference on each ZMPRouter render,
-  // so the effect re-fires every time the user navigates anywhere — and since
-  // Zalo's container URL keeps `?imei=` forever, the user gets bounced back
-  // to /activate every time they try to leave it.
-  const handled = useRef(false);
+  const location = useLocation();
+  // Guard one-shot ?imei= redirect so Zalo's persistent URL query never bounces user back.
+  const imeiHandled = useRef(false);
 
-  useEffect(() => {
-    if (handled.current) return;
-    handled.current = true;
+  const captureRefFrom = (openAppPath?: string | null) => {
+    const rawRef =
+      extractDeepLinkParam("ref", {
+        openAppPath,
+        routeParams: safeGetRouteParams(),
+        search: location.search || window.location.search,
+        hash: window.location.hash,
+      }) ??
+      extractDeepLinkParam("ref", {
+        search: window.location.search,
+      });
 
-    const params = new URLSearchParams(window.location.search);
-
-    // Affiliate: capture referrer phone from share link (?ref=<phone>)
-    const refParam = params.get("ref");
-    if (refParam && /^0\d{9}$/.test(refParam)) {
-      setStoredReferrerPhone(refParam);
-      console.log("[deep-link] Referrer phone captured:", refParam);
+    const normalized = normalizeReferrerPhone(rawRef);
+    if (normalized) {
+      setStoredReferrerPhone(normalized);
+      console.log("[deep-link] Referrer phone captured:", normalized);
     }
+  };
 
-    // IMEI activation deep link
-    const imeiParam = params.get("imei");
+  // Capture ?ref= on initial mount and whenever router search updates
+  useEffect(() => {
+    captureRefFrom();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
+
+  // Capture ?ref= when MiniApp is re-opened from background via a Zalo link
+  useEffect(() => {
+    const onOpenApp = (data: any) => {
+      const path = typeof data?.path === "string" ? data.path : null;
+      captureRefFrom(path);
+    };
+    events.on(EventName.OpenApp, onOpenApp);
+    return () => {
+      events.off(EventName.OpenApp, onOpenApp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // One-shot ?imei= deep link redirect
+  useEffect(() => {
+    if (imeiHandled.current) return;
+    imeiHandled.current = true;
+
+    const imeiParam = extractDeepLinkParam("imei", {
+      routeParams: safeGetRouteParams(),
+      search: location.search || window.location.search,
+      hash: window.location.hash,
+    });
     if (imeiParam) {
       navigate(`/activate?imei=${encodeURIComponent(imeiParam)}`, {
         replace: true,
       });
     }
-  }, [navigate]);
+  }, [navigate, location.search]);
 
   return null;
 }
