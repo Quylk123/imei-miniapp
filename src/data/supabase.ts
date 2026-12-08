@@ -10,6 +10,7 @@ import {
   isDevPreviewEnabled,
 } from "@/lib/dev-preview";
 import { supabase } from "@/lib/supabase";
+import { normalizeVoucherCode } from "@/lib/voucher";
 import type {
   Banner,
   Category,
@@ -22,6 +23,7 @@ import type {
   Product,
   ShippingAddress,
   TutorialVideo,
+  WalletVoucher,
 } from "@/types";
 
 // ── Banners ─────────────────────────────────────────────────────────────────
@@ -318,6 +320,7 @@ export async function fetchMyOrders(customerId: string): Promise<Order[]> {
       subtotal: Number(o.subtotal),
       shipping_fee: Number(o.shipping_fee),
       discount: Number(o.discount),
+      voucher_code: o.voucher_code ?? null,
       total: Number(o.total),
       payment_method: o.payment_method as Order["payment_method"],
       payment_status: o.payment_status as Order["payment_status"],
@@ -793,6 +796,95 @@ export async function fetchTutorialVideos(): Promise<TutorialVideo[]> {
   }
 
   return rows;
+}
+
+// ── Vouchers ─────────────────────────────────────────────────────────────────
+
+function mapWalletVoucher(raw: any): WalletVoucher {
+  return {
+    id: String(raw.id),
+    voucher_id: String(raw.voucher_id),
+    code: String(raw.code),
+    name: String(raw.name ?? ""),
+    description: raw.description ?? null,
+    scope: raw.scope as WalletVoucher["scope"],
+    product_id: raw.product_id ?? null,
+    product_name: raw.product_name ?? null,
+    product_image: raw.product_image ?? null,
+    discount_type: raw.discount_type as WalletVoucher["discount_type"],
+    discount_value: Number(raw.discount_value ?? 0),
+    max_discount: raw.max_discount != null ? Number(raw.max_discount) : null,
+    min_order_amount: Number(raw.min_order_amount ?? 0),
+    max_uses: raw.max_uses != null ? Number(raw.max_uses) : null,
+    used_count: Number(raw.used_count ?? 0),
+    is_quota_exhausted: Boolean(raw.is_quota_exhausted),
+    starts_at: raw.starts_at ?? null,
+    expires_at: raw.expires_at ?? null,
+    is_active: Boolean(raw.is_active),
+    status: raw.status as WalletVoucher["status"],
+    claimed_at: String(raw.claimed_at),
+    reserved_order_id:
+      raw.reserved_order_id != null ? Number(raw.reserved_order_id) : null,
+    reserved_at: raw.reserved_at ?? null,
+    used_order_id:
+      raw.used_order_id != null ? Number(raw.used_order_id) : null,
+    used_at: raw.used_at ?? null,
+  };
+}
+
+function toVietnameseVoucherError(err: any, fallback: string): Error {
+  const msg = typeof err?.message === "string" ? err.message.trim() : "";
+  if (msg && /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(msg)) {
+    return new Error(msg);
+  }
+  return new Error(fallback);
+}
+
+export async function fetchMyVouchers(): Promise<WalletVoucher[]> {
+  if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    return [];
+  }
+  const { data, error } = await supabase.rpc("get_my_vouchers");
+  if (error) {
+    throw toVietnameseVoucherError(error, "Không tải được ví voucher. Vui lòng thử lại.");
+  }
+  return Array.isArray(data) ? data.map(mapWalletVoucher) : [];
+}
+
+export async function claimVoucherByCode(
+  code: string,
+): Promise<{ already_claimed: boolean; voucher: WalletVoucher }> {
+  const normalized = normalizeVoucherCode(code);
+  if (!normalized) {
+    throw new Error("Vui lòng nhập mã voucher.");
+  }
+  const { data, error } = await supabase.rpc("claim_voucher", {
+    p_code: normalized,
+  });
+  if (error) {
+    throw toVietnameseVoucherError(error, "Không thể lưu voucher. Vui lòng thử lại.");
+  }
+  if (!data || typeof data !== "object" || !(data as any).voucher) {
+    throw new Error("Không thể lưu voucher. Vui lòng thử lại.");
+  }
+  const payload = data as { already_claimed?: boolean; voucher: any };
+  return {
+    already_claimed: Boolean(payload.already_claimed),
+    voucher: mapWalletVoucher(payload.voucher),
+  };
+}
+
+export async function releaseMyOrderVoucher(orderId: number): Promise<boolean> {
+  if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    return true;
+  }
+  const { data, error } = await supabase.rpc("release_my_order_voucher", {
+    p_order_id: orderId,
+  });
+  if (error) {
+    throw toVietnameseVoucherError(error, "Không thể nhả voucher của đơn hàng.");
+  }
+  return Boolean(data);
 }
 
 

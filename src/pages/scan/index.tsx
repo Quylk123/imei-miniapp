@@ -4,6 +4,7 @@ import { scanQRCode } from "zmp-sdk/apis";
 import { useNavigate } from "zmp-ui";
 
 import Button from "@/components/ui/button";
+import { extractVoucherCodeFromQR, setPendingVoucherCode } from "@/lib/voucher";
 
 const ZALO_ACTION_RESERVED = 96;
 const SAFE_TOP = "max(env(safe-area-inset-top), 32px)";
@@ -42,9 +43,18 @@ export default function ScanPage() {
         return;
       }
 
+      const voucherCode = extractVoucherCodeFromQR(content);
+      if (voucherCode) {
+        setPendingVoucherCode(voucherCode);
+        navigate(`/vouchers?claim=${encodeURIComponent(voucherCode)}`, {
+          replace: true,
+        });
+        return;
+      }
+
       const imeiNumber = extractIMEI(content);
       if (!imeiNumber) {
-        setError("Mã QR không chứa mã IMEI hợp lệ.");
+        setError("Mã QR không phải mã thiết bị hoặc voucher hợp lệ.");
         setScanning(false);
         return;
       }

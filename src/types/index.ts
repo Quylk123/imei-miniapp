@@ -169,6 +169,7 @@ export interface Order {
   subtotal: number;
   shipping_fee: number;
   discount: number;
+  voucher_code?: string | null;
   total: number;
   payment_method: PaymentMethod | null;
   payment_status: PaymentStatus;
@@ -249,3 +250,52 @@ export const IMEI_BADGE: Record<IMEIStatus, StatusBadgeMeta> = {
   locked: { label: "Hết hạn", textColor: "#A6262F", bgColor: "#FDEBEA" },
   recalled: { label: "Đã huỷ", textColor: "#53647C", bgColor: "#E9EFF6" },
 };
+
+// ── Vouchers (physical orders only) ─────────────────────────────────────────
+
+export type VoucherScope = "product" | "storewide";
+export type VoucherDiscountType = "fixed" | "percent";
+export type CustomerVoucherStatus = "available" | "reserved" | "used";
+export type VoucherStatusTag =
+  | "ready"
+  | "upcoming"
+  | "ineligible"
+  | "used"
+  | "expired"
+  | "exhausted"
+  | "reserved";
+
+export interface WalletVoucher {
+  id: string;
+  voucher_id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  scope: VoucherScope;
+  product_id: string | null;
+  product_name: string | null;
+  product_image: string | null;
+  discount_type: VoucherDiscountType;
+  discount_value: number;
+  max_discount: number | null;
+  min_order_amount: number;
+  max_uses: number | null;
+  used_count: number;
+  is_quota_exhausted: boolean;
+  starts_at: string | null;
+  expires_at: string | null;
+  is_active: boolean;
+  status: CustomerVoucherStatus;
+  claimed_at: string;
+  reserved_order_id: number | null;
+  reserved_at: string | null;
+  used_order_id: number | null;
+  used_at: string | null;
+}
+
+export interface VoucherEvaluation {
+  eligible: boolean;
+  discountAmount: number;
+  reason?: string;
+  statusTag: VoucherStatusTag;
+}

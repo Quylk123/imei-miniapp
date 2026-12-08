@@ -17,6 +17,7 @@ import PaymentSuccessModal from "@/components/common/payment-success-modal";
 import AppHeader from "@/components/layout/app-header";
 import BottomNav from "@/components/layout/bottom-nav";
 import { extractDeepLinkParam, normalizeReferrerPhone } from "@/lib/deep-link";
+import { parseVoucherCode, setPendingVoucherCode } from "@/lib/voucher";
 import { routes } from "@/routes";
 import { autoLoginAtom, loadCatalogAtom } from "@/state/atoms";
 import { setStoredReferrerPhone } from "@/services/zalo-auth";
@@ -32,14 +33,16 @@ function safeGetRouteParams(): Record<string, unknown> | null {
 }
 
 /** Detect deep link params:
- *  - ?imei= → redirect to /activate (once per session)
- *  - ?ref=  → store referrer's phone for affiliate tracking (multi-source + warm reopen)
+ *  - ?imei=    → redirect to /activate (once per session)
+ *  - ?voucher= → save pending code & redirect to /vouchers?claim=CODE (cold launch once + warm OpenApp)
+ *  - ?ref=     → store referrer's phone for affiliate tracking (multi-source + warm reopen)
  */
 function DeepLinkHandler() {
   const navigate = useNavigate();
   const location = useLocation();
-  // Guard one-shot ?imei= redirect so Zalo's persistent URL query never bounces user back.
+  // Guard one-shot ?imei= / ?voucher= redirects so Zalo's persistent URL query never bounces user back.
   const imeiHandled = useRef(false);
+  const voucherHandled = useRef(false);
 
   const captureRefFrom = (openAppPath?: string | null) => {
     const rawRef =
@@ -60,24 +63,64 @@ function DeepLinkHandler() {
     }
   };
 
+  const redirectToVoucher = (rawVoucher: string | null) => {
+    const normalized = parseVoucherCode(rawVoucher);
+    if (!normalized) return;
+    setPendingVoucherCode(normalized);
+    navigate(`/vouchers?claim=${encodeURIComponent(normalized)}`, {
+      replace: true,
+    });
+  };
+
+  const captureVoucherFrom = (
+    openAppPath?: string | null,
+    openAppQuery?: Record<string, unknown> | null,
+  ) => {
+    redirectToVoucher(
+      extractDeepLinkParam("voucher", {
+        openAppPath,
+        routeParams: openAppQuery ?? null,
+      }),
+    );
+  };
+
   // Capture ?ref= on initial mount and whenever router search updates
   useEffect(() => {
     captureRefFrom();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.search]);
 
-  // Capture ?ref= when MiniApp is re-opened from background via a Zalo link
+  // Capture ?ref= and ?voucher= when MiniApp is re-opened from background via a Zalo link
   useEffect(() => {
     const onOpenApp = (data: any) => {
       const path = typeof data?.path === "string" ? data.path : null;
+      const query =
+        data?.query && typeof data.query === "object"
+          ? (data.query as Record<string, unknown>)
+          : null;
       captureRefFrom(path);
+      captureVoucherFrom(path, query);
     };
     events.on(EventName.OpenApp, onOpenApp);
     return () => {
       events.off(EventName.OpenApp, onOpenApp);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [navigate]);
+
+  // One-shot ?voucher= deep link redirect on cold launch
+  useEffect(() => {
+    if (voucherHandled.current) return;
+    voucherHandled.current = true;
+
+    redirectToVoucher(
+      extractDeepLinkParam("voucher", {
+        routeParams: safeGetRouteParams(),
+        search: location.search || window.location.search,
+        hash: window.location.hash,
+      }),
+    );
+  }, [navigate, location.search]);
 
   // One-shot ?imei= deep link redirect
   useEffect(() => {

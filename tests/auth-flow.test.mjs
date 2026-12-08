@@ -68,7 +68,8 @@ test('auth bootstrap, registration and independent data loading', async t => {
           clearLoggedOut=async()=>{globalThis.__authTest.explicitlyLoggedOut=false;},
           clearStoredSession=async()=>{globalThis.__authTest.sessionCleared=true;};`;
         if (id === '\0mock:@/data/supabase') return `export const fetchMyIMEIs=()=>globalThis.__authTest.imeis(),
-          fetchMyOrders=()=>globalThis.__authTest.orders(), fetchBanners=async()=>[], fetchCategories=async()=>[],
+          fetchMyOrders=()=>globalThis.__authTest.orders(), fetchMyVouchers=()=>globalThis.__authTest.vouchers ? globalThis.__authTest.vouchers() : [],
+          fetchBanners=async()=>[], fetchCategories=async()=>[],
           fetchProducts=async()=>[], fetchPackages=async()=>[];`;
       }
     }] });

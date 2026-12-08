@@ -6,6 +6,7 @@ import {
   fetchCategories,
   fetchMyIMEIs,
   fetchMyOrders,
+  fetchMyVouchers,
   fetchProducts,
   fetchPackages,
 } from "@/data/supabase";
@@ -40,6 +41,7 @@ import type {
   Package,
   Product,
   ShippingAddress,
+  WalletVoucher,
 } from "@/types";
 
 // ─── Per-page header override ───────────────────────────────────────────────
@@ -103,6 +105,26 @@ export const myImeisAtom = atom<IMEI[]>([]);
 // Orders của customer hiện tại (cả physical + imei)
 export const myOrdersAtom = atom<Order[]>([]);
 
+// Ví voucher của customer hiện tại
+export const myVouchersAtom = atom<WalletVoucher[]>([]);
+export const myVouchersErrorAtom = atom<string | null>(null);
+
+export const availableVoucherCountAtom = atom<number>((get) => {
+  const nowMs = Date.now();
+  return get(myVouchersAtom).filter((v) => {
+    if (v.status !== "available" || !v.is_active || v.is_quota_exhausted) {
+      return false;
+    }
+    if (v.expires_at) {
+      const expiresMs = new Date(v.expires_at).getTime();
+      if (!Number.isNaN(expiresMs) && expiresMs <= nowMs) {
+        return false;
+      }
+    }
+    return true;
+  }).length;
+});
+
 // Auth loading state
 export const authLoadingAtom = atom(false);
 // Separate bootstrap completion from registration/loading to guard deep links.
@@ -128,8 +150,10 @@ export const refreshCustomerDataAtom = atom(null, async (get, set) => {
   if (import.meta.env.DEV && isDevPreviewEnabled()) {
     set(myImeisErrorAtom, null);
     set(myOrdersErrorAtom, null);
+    set(myVouchersErrorAtom, null);
     set(myImeisAtom, getDevPreviewImeis(get(packagesAtom), get(productsAtom)));
     set(myOrdersAtom, getDevPreviewOrders(get(productsAtom)));
+    set(myVouchersAtom, []);
     return;
   }
   const attempt = get(dataAttemptAtom) + 1;
@@ -137,6 +161,7 @@ export const refreshCustomerDataAtom = atom(null, async (get, set) => {
   set(customerDataLoadingAtom, true);
   set(myImeisErrorAtom, null);
   set(myOrdersErrorAtom, null);
+  set(myVouchersErrorAtom, null);
   const current = () => get(dataAttemptAtom) === attempt && get(customerAtom)?.id === customer.id;
   try {
     await Promise.all([
@@ -150,6 +175,11 @@ export const refreshCustomerDataAtom = atom(null, async (get, set) => {
       }).catch(() => {
         if (current()) set(myOrdersErrorAtom, "Không tải được đơn hàng. Vui lòng thử lại.");
       }),
+      withTimeout(fetchMyVouchers(), 20000).then(data => {
+        if (current()) set(myVouchersAtom, data);
+      }).catch(() => {
+        if (current()) set(myVouchersErrorAtom, "Không tải được voucher. Vui lòng thử lại.");
+      }),
     ]);
   } finally {
     if (current()) set(customerDataLoadingAtom, false);
@@ -162,8 +192,10 @@ const acceptCustomerAtom = atom(null, (get, set, customer: Customer) => {
     set(customerDataLoadingAtom, false);
     set(myImeisAtom, []);
     set(myOrdersAtom, []);
+    set(myVouchersAtom, []);
     set(myImeisErrorAtom, null);
     set(myOrdersErrorAtom, null);
+    set(myVouchersErrorAtom, null);
   }
   set(customerAtom, customer);
 });
@@ -243,6 +275,8 @@ export const autoLoginAtom = atom(null, async (get, set) => {
       set(customerAtom, null);
       set(myImeisAtom, []);
       set(myOrdersAtom, []);
+      set(myVouchersAtom, []);
+      set(myVouchersErrorAtom, null);
       return false;
     }
     const customerId = session.user?.user_metadata?.customer_id;
@@ -278,9 +312,11 @@ export const logoutAtom = atom(null, async (get, set) => {
   set(customerAtom, null);
   set(myImeisAtom, []);
   set(myOrdersAtom, []);
+  set(myVouchersAtom, []);
   set(customerDataLoadingAtom, false);
   set(myImeisErrorAtom, null);
   set(myOrdersErrorAtom, null);
+  set(myVouchersErrorAtom, null);
   set(authBootstrapErrorAtom, null);
   set(authLoadingAtom, true);
   set(authInitializedAtom, true);
