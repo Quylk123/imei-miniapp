@@ -1,13 +1,20 @@
-import { ArrowRight2, SearchNormal1, TickCircle } from "iconsax-react";
+import { ArrowRight2, CloseCircle, SearchNormal1, TickCircle } from "iconsax-react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
 import Sheet from "@/components/ui/sheet";
-import { supabase } from "@/lib/supabase";
-import { shippingDraftAtom } from "@/state/atoms";
+import {
+  fetchVnProvinces,
+  fetchVnWardsByProvince,
+  normalizeVi,
+  POPULAR_PROVINCE_CODES,
+  shortProvinceLabel,
+  type VnDivisionOption,
+} from "@/lib/vn-provinces";
+import { customerAtom, shippingDraftAtom } from "@/state/atoms";
 import type { ShippingAddress } from "@/types";
 
 interface FieldProps {
@@ -98,9 +105,13 @@ interface PickerSheetProps {
   open: boolean;
   onClose: () => void;
   title: string;
-  options: { id: string; name: string }[];
+  options: VnDivisionOption[];
+  quickOptions?: VnDivisionOption[];
   selectedId: string;
-  onSelect: (item: { id: string; name: string }) => void;
+  loading?: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
+  onSelect: (item: VnDivisionOption) => void;
 }
 
 function PickerSheet({
@@ -108,7 +119,11 @@ function PickerSheet({
   onClose,
   title,
   options,
+  quickOptions,
   selectedId,
+  loading,
+  loadError,
+  onRetry,
   onSelect,
 }: PickerSheetProps) {
   const [search, setSearch] = useState("");
@@ -124,35 +139,92 @@ function PickerSheet({
   }, [open]);
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return options;
-    const q = search.toLowerCase().trim();
-    return options.filter((o) => o.name.toLowerCase().includes(q));
+    const q = normalizeVi(search);
+    if (!q) return options;
+    return options.filter(
+      (o) =>
+        normalizeVi(o.name).includes(q) ||
+        (o.codename ? o.codename.replace(/_/g, " ").includes(q) : false),
+    );
   }, [options, search]);
+
+  const pick = (item: VnDivisionOption) => {
+    onSelect(item);
+    onClose();
+  };
 
   return (
     <Sheet open={open} onClose={onClose} title={title}>
-      <div className="px-base pb-md">
-        <div className="relative">
+      <div className="px-base pb-md space-y-2.5">
+        <div className="relative flex items-center">
           <SearchNormal1
             size={18}
             variant="Linear"
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+            className="absolute left-3.5 text-muted pointer-events-none"
           />
           <input
             ref={inputRef}
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Tìm ${title.toLowerCase()}...`}
-            className="w-full h-11 pl-10 pr-4 rounded-full border border-hairline bg-surface-soft text-[14px] text-ink placeholder:text-muted-soft focus:outline-none focus:border-brand focus:bg-surface transition-colors"
+            placeholder={`Tìm ${title.toLowerCase()} (không cần gõ dấu)...`}
+            className="w-full h-11 pl-10 pr-10 rounded-full border border-hairline bg-surface-soft text-[14px] text-ink placeholder:text-muted-soft focus:outline-none focus:border-brand focus:bg-surface transition-colors"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                inputRef.current?.focus();
+              }}
+              aria-label="Xóa từ khóa"
+              className="absolute right-3 text-muted-soft active:text-ink"
+            >
+              <CloseCircle size={18} variant="Linear" />
+            </button>
+          )}
         </div>
+
+        {!search.trim() && quickOptions && quickOptions.length > 0 && !loading && !loadError && (
+          <div className="flex flex-wrap gap-1.5">
+            {quickOptions.map((item) => {
+              const isSelected = String(item.id) === String(selectedId);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => pick(item)}
+                  className={`h-8 px-3 rounded-full text-[12px] font-semibold border transition-colors ${
+                    isSelected
+                      ? "bg-brand-soft border-brand text-brand"
+                      : "bg-surface border-hairline-soft text-ink active:bg-brand-soft"
+                  }`}
+                >
+                  {shortProvinceLabel(item.name)}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="max-h-[50vh] overflow-y-auto overscroll-contain divide-y divide-hairline-soft">
-        {filtered.length === 0 ? (
+        {loading ? (
           <div className="px-base py-xl text-center text-muted text-[14px]">
-            Không tìm thấy kết quả
+            Đang tải danh sách {title.toLowerCase()}...
+          </div>
+        ) : loadError ? (
+          <div className="px-base py-xl text-center space-y-3">
+            <p className="text-[13px] text-danger">{loadError}</p>
+            {onRetry && (
+              <Button size="sm" variant="soft" onClick={onRetry}>
+                Thử tải lại
+              </Button>
+            )}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="px-base py-xl text-center text-muted text-[14px]">
+            Không tìm thấy kết quả phù hợp
           </div>
         ) : (
           filtered.map((item) => {
@@ -161,10 +233,7 @@ function PickerSheet({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => {
-                  onSelect(item);
-                  onClose();
-                }}
+                onClick={() => pick(item)}
                 className={`w-full flex items-center justify-between px-base py-3 text-left transition-colors active:bg-surface-soft ${
                   isSelected ? "bg-brand-soft/60" : ""
                 }`}
@@ -192,76 +261,81 @@ export default function ShippingAddressPage() {
   const navigate = useNavigate();
   const setShipping = useSetAtom(shippingDraftAtom);
   const current = useAtomValue(shippingDraftAtom);
+  const customer = useAtomValue(customerAtom);
 
   const [form, setForm] = useState<ShippingAddress>({
-    full_name: current.full_name ?? "",
-    phone_number: current.phone_number ?? "",
+    full_name: current.full_name || customer?.name || customer?.zalo_name || "",
+    phone_number: current.phone_number || customer?.phone || "",
     address: current.address ?? "",
     ward: current.ward ?? "",
-    district: current.district ?? "",
+    district: "",
     province: current.province ?? "",
     commune_id: current.commune_id ?? "",
-    district_id: current.district_id ?? "",
+    district_id: "",
     province_id: current.province_id ?? "",
     full_address: current.full_address ?? "",
     notes: current.notes ?? "",
   });
   const [errors, setErrors] = useState<Partial<Record<keyof ShippingAddress, string>>>({});
 
-  const [provinces, setProvinces] = useState<{ id: string; name: string }[]>([]);
-  const [districts, setDistricts] = useState<{ id: string; name: string }[]>([]);
-  const [communes, setCommunes] = useState<{ id: string; name: string }[]>([]);
+  const [provinces, setProvinces] = useState<VnDivisionOption[]>([]);
+  const [wards, setWards] = useState<VnDivisionOption[]>([]);
 
   const [loadingProvinces, setLoadingProvinces] = useState(true);
-  const [loadingDistricts, setLoadingDistricts] = useState(false);
-  const [loadingCommunes, setLoadingCommunes] = useState(false);
+  const [loadingWards, setLoadingWards] = useState(false);
+  const [provincesError, setProvincesError] = useState<string | null>(null);
+  const [wardsError, setWardsError] = useState<string | null>(null);
 
-  const [openPicker, setOpenPicker] = useState<"province" | "district" | "commune" | null>(null);
+  const [openPicker, setOpenPicker] = useState<"province" | "commune" | null>(null);
 
-  useEffect(() => {
+  const loadProvinces = useCallback(() => {
     setLoadingProvinces(true);
-    supabase.functions
-      .invoke("pancake-proxy", { body: { action: "get-provinces" } })
-      .then(({ data }) => {
-        if (data?.success) setProvinces(data.data);
+    setProvincesError(null);
+    fetchVnProvinces()
+      .then((list) => setProvinces(list))
+      .catch((err) => {
+        console.error("[shipping-address] fetchVnProvinces failed:", err);
+        setProvincesError("Không tải được danh sách tỉnh/thành phố. Vui lòng thử lại.");
       })
       .finally(() => setLoadingProvinces(false));
   }, []);
 
-  useEffect(() => {
-    if (!form.province_id) {
-      setDistricts([]);
+  const loadWards = useCallback((provinceCode: string) => {
+    if (!provinceCode) {
+      setWards([]);
+      setWardsError(null);
       return;
     }
-    setLoadingDistricts(true);
-    supabase.functions
-      .invoke("pancake-proxy", {
-        body: { action: "get-districts", province_id: form.province_id },
+    setLoadingWards(true);
+    setWardsError(null);
+    fetchVnWardsByProvince(provinceCode)
+      .then((list) => setWards(list))
+      .catch((err) => {
+        console.error("[shipping-address] fetchVnWardsByProvince failed:", err);
+        setWardsError("Không tải được danh sách phường/xã. Vui lòng thử lại.");
       })
-      .then(({ data }) => {
-        if (data?.success) setDistricts(data.data);
-      })
-      .finally(() => setLoadingDistricts(false));
-  }, [form.province_id]);
+      .finally(() => setLoadingWards(false));
+  }, []);
 
   useEffect(() => {
-    if (!form.district_id) {
-      setCommunes([]);
-      return;
-    }
-    setLoadingCommunes(true);
-    supabase.functions
-      .invoke("pancake-proxy", {
-        body: { action: "get-communes", district_id: form.district_id },
-      })
-      .then(({ data }) => {
-        if (data?.success) setCommunes(data.data);
-      })
-      .finally(() => setLoadingCommunes(false));
-  }, [form.district_id]);
+    loadProvinces();
+  }, [loadProvinces]);
 
-  const set = (field: keyof ShippingAddress) => (v: string) =>
+  useEffect(() => {
+    loadWards(form.province_id || "");
+  }, [form.province_id, loadWards]);
+
+  const popularProvinces = useMemo(() => {
+    const byId = new Map(provinces.map((p) => [p.id, p]));
+    return POPULAR_PROVINCE_CODES.map((code) => byId.get(code)).filter(
+      (p): p is VnDivisionOption => !!p,
+    );
+  }, [provinces]);
+
+  const set = (field: keyof ShippingAddress) => (v: string) => {
     setForm((prev) => ({ ...prev, [field]: v }));
+    setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  };
 
   const validate = () => {
     const errs: typeof errors = {};
@@ -271,7 +345,6 @@ export default function ShippingAddressPage() {
       errs.phone_number = "Số điện thoại không hợp lệ";
     if (!form.address.trim()) errs.address = "Vui lòng nhập địa chỉ cụ thể";
     if (!form.commune_id?.trim()) errs.ward = "Vui lòng chọn phường/xã";
-    if (!form.district_id?.trim()) errs.district = "Vui lòng chọn quận/huyện";
     if (!form.province_id?.trim()) errs.province = "Vui lòng chọn tỉnh/thành phố";
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -279,10 +352,17 @@ export default function ShippingAddressPage() {
 
   const onSave = () => {
     if (!validate()) return;
-    const full_address = [form.address, form.ward, form.district, form.province]
-      .filter(Boolean)
-      .join(", ");
-    setShipping({ ...form, full_address });
+    const trimmedAddress = form.address.trim();
+    const full_address = [trimmedAddress, form.ward, form.province].filter(Boolean).join(", ");
+    setShipping({
+      ...form,
+      full_name: form.full_name.trim(),
+      phone_number: form.phone_number.trim(),
+      address: trimmedAddress,
+      district: "",
+      district_id: "",
+      full_address,
+    });
     navigate("/checkout", { replace: true });
   };
 
@@ -311,9 +391,12 @@ export default function ShippingAddressPage() {
           />
         </section>
 
-        {/* Địa chỉ giao hàng */}
+        {/* Địa chỉ giao hàng (2 cấp sau sáp nhập 2025) */}
         <section className="bg-surface rounded-[16px] border border-hairline-soft p-4 shadow-card space-y-3">
-          <h2 className="text-[15px] font-bold text-ink">Địa chỉ giao hàng</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[15px] font-bold text-ink">Địa chỉ giao hàng</h2>
+            <span className="text-[11px] font-medium text-muted">Đơn vị hành chính mới</span>
+          </div>
           <PickerTrigger
             label="Tỉnh / Thành phố"
             value={form.province}
@@ -324,22 +407,14 @@ export default function ShippingAddressPage() {
             onClick={() => setOpenPicker("province")}
           />
           <PickerTrigger
-            label="Quận / Huyện"
-            value={form.district}
-            placeholder="Chọn quận / huyện"
-            required
-            disabled={!form.province_id}
-            loading={loadingDistricts}
-            error={errors.district}
-            onClick={() => setOpenPicker("district")}
-          />
-          <PickerTrigger
             label="Phường / Xã"
             value={form.ward}
-            placeholder="Chọn phường / xã"
+            placeholder={
+              form.province_id ? "Chọn phường / xã" : "Chọn tỉnh / thành phố trước"
+            }
             required
-            disabled={!form.district_id}
-            loading={loadingCommunes}
+            disabled={!form.province_id}
+            loading={loadingWards}
             error={errors.ward}
             onClick={() => setOpenPicker("commune")}
           />
@@ -381,7 +456,11 @@ export default function ShippingAddressPage() {
         onClose={() => setOpenPicker(null)}
         title="Tỉnh / Thành phố"
         options={provinces}
+        quickOptions={popularProvinces}
         selectedId={form.province_id || ""}
+        loading={loadingProvinces}
+        loadError={provincesError}
+        onRetry={loadProvinces}
         onSelect={(item) => {
           setForm((prev) => ({
             ...prev,
@@ -392,36 +471,25 @@ export default function ShippingAddressPage() {
             commune_id: "",
             ward: "",
           }));
-        }}
-      />
-      <PickerSheet
-        open={openPicker === "district"}
-        onClose={() => setOpenPicker(null)}
-        title="Quận / Huyện"
-        options={districts}
-        selectedId={form.district_id || ""}
-        onSelect={(item) => {
-          setForm((prev) => ({
-            ...prev,
-            district_id: String(item.id),
-            district: item.name,
-            commune_id: "",
-            ward: "",
-          }));
+          setErrors((prev) => ({ ...prev, province: undefined, ward: undefined }));
         }}
       />
       <PickerSheet
         open={openPicker === "commune"}
         onClose={() => setOpenPicker(null)}
         title="Phường / Xã"
-        options={communes}
+        options={wards}
         selectedId={form.commune_id || ""}
+        loading={loadingWards}
+        loadError={wardsError}
+        onRetry={() => loadWards(form.province_id || "")}
         onSelect={(item) => {
           setForm((prev) => ({
             ...prev,
             commune_id: String(item.id),
             ward: item.name,
           }));
+          setErrors((prev) => ({ ...prev, ward: undefined }));
         }}
       />
     </Page>

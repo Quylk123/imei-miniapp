@@ -26,10 +26,8 @@ function isAddressComplete(s: ShippingAddress): boolean {
     s.phone_number.trim() &&
     s.address.trim() &&
     s.ward.trim() &&
-    s.district.trim() &&
     s.province.trim() &&
     s.commune_id?.trim() &&
-    s.district_id?.trim() &&
     s.province_id?.trim()
   );
 }
@@ -177,7 +175,10 @@ export default function CheckoutPage() {
 
           {addressOk && (
             <div className="mt-2.5 text-[13px] leading-[1.45] text-body">
-              {shipping.address}, {shipping.ward}, {shipping.district}, {shipping.province}
+              {shipping.full_address ||
+                [shipping.address, shipping.ward, shipping.district, shipping.province]
+                  .filter(Boolean)
+                  .join(", ")}
             </div>
           )}
 
