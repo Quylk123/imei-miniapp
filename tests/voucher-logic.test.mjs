@@ -300,6 +300,10 @@ test("formatVoucherBenefit and formatVoucherCondition produce readable Vietnames
     /Giảm 15%.*50\.000đ/,
   );
   assert.match(
+    formatVoucherBenefit({ discount_type: "percent", discount_value: 12.5, max_discount: null }),
+    /Giảm 12\.5%/,
+  );
+  assert.match(
     formatVoucherCondition(makeVoucher({ scope: "storewide", min_order_amount: 200000 })),
     /200\.000đ/,
   );

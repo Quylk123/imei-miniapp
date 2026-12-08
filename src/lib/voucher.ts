@@ -261,7 +261,7 @@ export function formatVoucherBenefit(
   if (v.discount_type === "fixed") {
     return `Giảm ${formatMoney(v.discount_value)}`;
   }
-  const pct = Math.round(Number(v.discount_value) || 0);
+  const pct = Number(v.discount_value) || 0;
   if (v.max_discount != null && v.max_discount > 0) {
     return `Giảm ${pct}% (tối đa ${formatMoney(v.max_discount)})`;
   }

@@ -1,6 +1,6 @@
 import { ArrowRight2, Location, TicketDiscount } from "iconsax-react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import Button from "@/components/ui/button";
@@ -19,7 +19,7 @@ import {
   customerDataLoadingAtom,
   myVouchersAtom,
   paymentSuccessNoticeAtom,
-  refreshCustomerDataAtom,
+  refreshMyVouchersAtom,
   shippingDraftAtom,
 } from "@/state/atoms";
 import type { ShippingAddress, WalletVoucher } from "@/types";
@@ -46,7 +46,7 @@ export default function CheckoutPage() {
   const subtotal = useAtomValue(cartSubtotalAtom);
   const vouchers = useAtomValue(myVouchersAtom);
   const customerDataLoading = useAtomValue(customerDataLoadingAtom);
-  const refreshCustomerData = useSetAtom(refreshCustomerDataAtom);
+  const refreshMyVouchers = useSetAtom(refreshMyVouchersAtom);
   const [shipping] = useAtom(shippingDraftAtom);
   const clearCart = useSetAtom(clearCartAtom);
   const setPaymentSuccess = useSetAtom(paymentSuccessNoticeAtom);
@@ -123,10 +123,20 @@ export default function CheckoutPage() {
   const total = Math.max(0, subtotal - discount) + SHIPPING_FEE;
   const addressOk = isAddressComplete(shipping);
 
+  const releaseOrderVoucher = useCallback(
+    (orderId: number | null) => {
+      if (orderId == null) return;
+      void releaseMyOrderVoucher(orderId)
+        .catch(() => false)
+        .finally(() => void refreshMyVouchers());
+    },
+    [refreshMyVouchers],
+  );
+
   useEffect(() => {
     if (!customer) return;
-    void refreshCustomerData();
-  }, [customer?.id, refreshCustomerData]);
+    void refreshMyVouchers();
+  }, [customer?.id, refreshMyVouchers]);
 
   useEffect(() => {
     if (authPending) return;
@@ -152,20 +162,13 @@ export default function CheckoutPage() {
       navigate("/", { replace: true });
     };
 
-    const releaseOrderVoucher = (failedOrderId: number | null) => {
-      if (failedOrderId == null) return;
-      void releaseMyOrderVoucher(failedOrderId)
-        .catch(() => false)
-        .finally(() => void refreshCustomerData());
-    };
-
     const unlisten = listenPaymentEvents((result) => {
       const orderId = pendingOrderRef.current;
       if (!orderId) return;
 
       switch (result.resultCode) {
         case 1:
-          void refreshCustomerData();
+          void refreshMyVouchers();
           finishSuccess(orderId);
           break;
         case 0:
@@ -173,7 +176,7 @@ export default function CheckoutPage() {
           setSubmitting(false);
           stopPollRef.current?.();
           stopPollRef.current = pollOrderPaid({ orderId }, () => {
-            void refreshCustomerData();
+            void refreshMyVouchers();
             finishSuccess(orderId);
           });
           break;
@@ -208,7 +211,7 @@ export default function CheckoutPage() {
       stopPollRef.current?.();
       stopPollRef.current = null;
     };
-  }, [customer, clearCart, navigate, setPaymentSuccess, refreshCustomerData]);
+  }, [customer, clearCart, navigate, setPaymentSuccess, refreshMyVouchers, releaseOrderVoucher]);
 
   if (!customer || cart.length === 0) return null;
 
@@ -231,6 +234,7 @@ export default function CheckoutPage() {
     stopPollRef.current?.();
     stopPollRef.current = null;
     pendingOrderRef.current = null;
+    setVoucherSheetOpen(false);
     setSubmitting(true);
     setError(null);
     try {
@@ -251,11 +255,9 @@ export default function CheckoutPage() {
       const failedOrderId = pendingOrderRef.current;
       pendingOrderRef.current = null;
       if (failedOrderId != null) {
-        void releaseMyOrderVoucher(failedOrderId)
-          .catch(() => false)
-          .finally(() => void refreshCustomerData());
+        releaseOrderVoucher(failedOrderId);
       } else {
-        void refreshCustomerData();
+        void refreshMyVouchers();
       }
       setError(err?.message ?? "Tạo đơn thất bại. Vui lòng thử lại.");
       setSubmitting(false);
@@ -347,8 +349,9 @@ export default function CheckoutPage() {
             <h2 className="text-[15px] font-bold text-ink">Voucher ưu đãi</h2>
             <button
               type="button"
+              disabled={submitting}
               onClick={() => setVoucherSheetOpen(true)}
-              className="text-[13px] font-semibold text-brand active:opacity-75"
+              className="text-[13px] font-semibold text-brand active:opacity-75 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {activeVoucher ? "Đổi" : "Chọn"}
             </button>
@@ -357,8 +360,9 @@ export default function CheckoutPage() {
           {activeVoucher ? (
             <button
               type="button"
+              disabled={submitting}
               onClick={() => setVoucherSheetOpen(true)}
-              className="w-full text-left rounded-[12px] bg-surface-soft border border-hairline-soft px-3 py-2.5 flex items-center justify-between gap-3 active:bg-surface-subtle transition-colors"
+              className="w-full text-left rounded-[12px] bg-surface-soft border border-hairline-soft px-3 py-2.5 flex items-center justify-between gap-3 active:bg-surface-subtle transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="w-9 h-9 rounded-[10px] bg-brand-soft text-brand flex items-center justify-center shrink-0">
@@ -387,8 +391,9 @@ export default function CheckoutPage() {
           ) : (
             <button
               type="button"
+              disabled={submitting}
               onClick={() => setVoucherSheetOpen(true)}
-              className="w-full text-left rounded-[12px] bg-surface-soft border border-hairline-soft px-3 py-2.5 flex items-center justify-between gap-3 active:bg-surface-subtle transition-colors"
+              className="w-full text-left rounded-[12px] bg-surface-soft border border-hairline-soft px-3 py-2.5 flex items-center justify-between gap-3 active:bg-surface-subtle transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="w-9 h-9 rounded-[10px] bg-surface-subtle text-muted flex items-center justify-center shrink-0">
@@ -466,7 +471,7 @@ export default function CheckoutPage() {
       </div>
 
       <CheckoutVoucherSheet
-        open={voucherSheetOpen}
+        open={voucherSheetOpen && !submitting}
         onClose={() => setVoucherSheetOpen(false)}
         vouchers={effectiveVouchers}
         cart={cart}

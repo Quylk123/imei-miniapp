@@ -7,7 +7,11 @@ import { Payment } from "zmp-sdk/apis";
 import Button from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { pollOrderPaid } from "@/services/payment";
-import { clearCartAtom, paymentSuccessNoticeAtom } from "@/state/atoms";
+import {
+  clearCartAtom,
+  paymentSuccessNoticeAtom,
+  refreshMyVouchersAtom,
+} from "@/state/atoms";
 
 type Phase = "checking" | "pending" | "fail";
 
@@ -16,6 +20,7 @@ export default function OrderRedirectPage() {
   const location = useLocation();
   const setPaymentSuccess = useSetAtom(paymentSuccessNoticeAtom);
   const clearCart = useSetAtom(clearCartAtom);
+  const refreshMyVouchers = useSetAtom(refreshMyVouchersAtom);
   const [phase, setPhase] = useState<Phase>("checking");
   const [message, setMessage] = useState<string | null>(null);
 
@@ -23,11 +28,14 @@ export default function OrderRedirectPage() {
     let cancelled = false;
     let stopPolling: (() => void) | undefined;
 
-    const completeAndGoHome = (order?: { id: number; kind?: "imei" | "physical" } | null) => {
+    const completeAndGoHome = (
+      order?: { id: number; kind?: "imei" | "physical"; payment_status?: string } | null,
+    ) => {
       if (cancelled) return;
       if (order?.kind === "physical") {
         clearCart();
       }
+      void refreshMyVouchers();
       setPaymentSuccess({
         orderId: order?.id ?? null,
         kind: order?.kind,
@@ -53,7 +61,7 @@ export default function OrderRedirectPage() {
         if (code === 1 && zmpOrderId) {
           const { data: order } = await supabase
             .from("orders")
-            .select("id, kind")
+            .select("id, kind, payment_status")
             .eq("zmp_order_id", zmpOrderId)
             .maybeSingle();
           completeAndGoHome(order);
@@ -93,7 +101,7 @@ export default function OrderRedirectPage() {
       cancelled = true;
       stopPolling?.();
     };
-  }, [navigate, location.search, setPaymentSuccess, clearCart]);
+  }, [navigate, location.search, setPaymentSuccess, clearCart, refreshMyVouchers]);
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col">

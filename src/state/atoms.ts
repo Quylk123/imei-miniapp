@@ -143,11 +143,34 @@ export const myImeisErrorAtom = atom<string | null>(null);
 export const myOrdersErrorAtom = atom<string | null>(null);
 const authAttemptAtom = atom(0);
 const dataAttemptAtom = atom(0);
+const voucherAttemptAtom = atom(0);
+
+export const refreshMyVouchersAtom = atom(null, async (get, set) => {
+  const customer = get(customerAtom);
+  if (!customer) return;
+  const voucherAttempt = get(voucherAttemptAtom) + 1;
+  set(voucherAttemptAtom, voucherAttempt);
+  if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    set(myVouchersErrorAtom, null);
+    set(myVouchersAtom, []);
+    return;
+  }
+  set(myVouchersErrorAtom, null);
+  const current = () =>
+    get(voucherAttemptAtom) === voucherAttempt && get(customerAtom)?.id === customer.id;
+  try {
+    const data = await withTimeout(fetchMyVouchers(), 20000);
+    if (current()) set(myVouchersAtom, data);
+  } catch {
+    if (current()) set(myVouchersErrorAtom, "Không tải được voucher. Vui lòng thử lại.");
+  }
+});
 
 export const refreshCustomerDataAtom = atom(null, async (get, set) => {
   const customer = get(customerAtom);
   if (!customer || get(customerDataLoadingAtom)) return;
   if (import.meta.env.DEV && isDevPreviewEnabled()) {
+    set(voucherAttemptAtom, get(voucherAttemptAtom) + 1);
     set(myImeisErrorAtom, null);
     set(myOrdersErrorAtom, null);
     set(myVouchersErrorAtom, null);
@@ -157,12 +180,15 @@ export const refreshCustomerDataAtom = atom(null, async (get, set) => {
     return;
   }
   const attempt = get(dataAttemptAtom) + 1;
+  const voucherAttempt = get(voucherAttemptAtom) + 1;
   set(dataAttemptAtom, attempt);
+  set(voucherAttemptAtom, voucherAttempt);
   set(customerDataLoadingAtom, true);
   set(myImeisErrorAtom, null);
   set(myOrdersErrorAtom, null);
   set(myVouchersErrorAtom, null);
   const current = () => get(dataAttemptAtom) === attempt && get(customerAtom)?.id === customer.id;
+  const currentVouchers = () => current() && get(voucherAttemptAtom) === voucherAttempt;
   try {
     await Promise.all([
       withTimeout(fetchMyIMEIs(customer.id), 20000).then(data => {
@@ -176,9 +202,9 @@ export const refreshCustomerDataAtom = atom(null, async (get, set) => {
         if (current()) set(myOrdersErrorAtom, "Không tải được đơn hàng. Vui lòng thử lại.");
       }),
       withTimeout(fetchMyVouchers(), 20000).then(data => {
-        if (current()) set(myVouchersAtom, data);
+        if (currentVouchers()) set(myVouchersAtom, data);
       }).catch(() => {
-        if (current()) set(myVouchersErrorAtom, "Không tải được voucher. Vui lòng thử lại.");
+        if (currentVouchers()) set(myVouchersErrorAtom, "Không tải được voucher. Vui lòng thử lại.");
       }),
     ]);
   } finally {
@@ -189,6 +215,7 @@ export const refreshCustomerDataAtom = atom(null, async (get, set) => {
 const acceptCustomerAtom = atom(null, (get, set, customer: Customer) => {
   if (get(customerAtom)?.id !== customer.id) {
     set(dataAttemptAtom, get(dataAttemptAtom) + 1);
+    set(voucherAttemptAtom, get(voucherAttemptAtom) + 1);
     set(customerDataLoadingAtom, false);
     set(myImeisAtom, []);
     set(myOrdersAtom, []);
@@ -272,6 +299,7 @@ export const autoLoginAtom = atom(null, async (get, set) => {
       if (!current()) return false;
       set(returningMemberAtom, returningMember);
       clearAuthCache();
+      set(voucherAttemptAtom, get(voucherAttemptAtom) + 1);
       set(customerAtom, null);
       set(myImeisAtom, []);
       set(myOrdersAtom, []);
@@ -309,6 +337,7 @@ export const autoLoginAtom = atom(null, async (get, set) => {
 export const logoutAtom = atom(null, async (get, set) => {
   set(authAttemptAtom, get(authAttemptAtom) + 1);
   set(dataAttemptAtom, get(dataAttemptAtom) + 1);
+  set(voucherAttemptAtom, get(voucherAttemptAtom) + 1);
   set(customerAtom, null);
   set(myImeisAtom, []);
   set(myOrdersAtom, []);
