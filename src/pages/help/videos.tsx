@@ -1,5 +1,5 @@
 import { ExportSquare, Lock1, Play, PlayCircle, Refresh2, TickCircle, Video as VideoIcon } from "iconsax-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openWebview } from "zmp-sdk/apis";
 
 import EmptyState from "@/components/common/empty-state";
@@ -8,6 +8,7 @@ import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
 import Sheet from "@/components/ui/sheet";
 import { fetchTutorialVideos } from "@/data/supabase";
+import { isDevPreviewEnabled } from "@/lib/dev-preview";
 import { checkFollowedOA, requestFollowOA } from "@/lib/support";
 import {
   extractYouTubeId,
@@ -27,6 +28,7 @@ export default function HelpVideosPage() {
   const [isFollowed, setIsFollowed] = useState(false);
   const [following, setFollowing] = useState(false);
   const [followNotice, setFollowNotice] = useState<string | null>(null);
+  const autoPromptedRef = useRef(false);
 
   const [videos, setVideos] = useState<TutorialVideo[]>([]);
   const [loading, setLoading] = useState(false);
@@ -44,6 +46,30 @@ export default function HelpVideosPage() {
   useEffect(() => {
     void verifyFollowStatus();
   }, [verifyFollowStatus]);
+
+  // Tự động bật sheet Quan tâm OA của Zalo ngay khi vào trang nếu chưa follow (chỉ bật 1 lần)
+  useEffect(() => {
+    if (checkingFollow || isFollowed || autoPromptedRef.current) return;
+    if (import.meta.env.DEV && isDevPreviewEnabled()) return;
+    autoPromptedRef.current = true;
+    let cancelled = false;
+    setFollowing(true);
+    requestFollowOA()
+      .then((result) => {
+        if (cancelled) return;
+        if (result.followed) {
+          setIsFollowed(true);
+        } else if (!result.declined && result.message) {
+          setFollowNotice(result.message);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setFollowing(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [checkingFollow, isFollowed]);
 
   useEffect(() => {
     if (!isFollowed) return;
