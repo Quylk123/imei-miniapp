@@ -25,6 +25,7 @@ import HelpVideosPage from "@/pages/help/videos";
 import AboutPage from "@/pages/about";
 import PrivacyPage from "@/pages/privacy";
 import TermsPage from "@/pages/terms";
+import VouchersPage from "@/pages/vouchers";
 
 export type HeaderVariant = "none" | "default" | "transparent" | "brand";
 
@@ -84,6 +85,7 @@ export const routes: RouteDef[] = [
   { path: "/renew/:imeiId", element: <LegacyRenewRedirect />, header: { variant: "none" } },
   { path: "/renew/:imeiId/checkout", element: <RenewCheckoutPage />, header: { variant: "default", title: "Xác nhận thanh toán" } },
   { path: "/orders/:orderId", element: <OrderDetailPage />, header: { variant: "default", title: "Chi tiết đơn hàng" } },
+  { path: "/vouchers", element: <VouchersPage />, header: { variant: "default", title: "Ví voucher", back: true, fallbackBackPath: "/account" } },
   { path: "/affiliate", element: <AffiliatePage />, header: { variant: "brand", title: "Chương trình giới thiệu", back: true, fallbackBackPath: "/account" } },
   { path: "/affiliate/referrals", element: <AffiliatePage view="referrals" />, header: { variant: "default", title: "Danh sách giới thiệu", fallbackBackPath: "/affiliate" } },
   { path: "/affiliate/commissions", element: <AffiliatePage view="commissions" />, header: { variant: "default", title: "Lịch sử ghi nhận", fallbackBackPath: "/affiliate" } },

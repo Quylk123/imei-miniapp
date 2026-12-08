@@ -5,13 +5,11 @@ import {
   Headphone,
   InfoCircle,
   Logout,
-  Receipt2,
   Share,
   ShieldTick,
   Simcard1,
   Sms,
-  TickCircle,
-  TruckFast,
+  TicketDiscount,
   User,
 } from "iconsax-react";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -29,6 +27,7 @@ import {
 import {
   authInitializedAtom,
   authNeedsSignInAtom,
+  availableVoucherCountAtom,
   customerAtom,
   logoutAtom,
 } from "@/state/atoms";
@@ -38,6 +37,7 @@ export default function AccountPage() {
   const customer = useAtomValue(customerAtom);
   const authInitialized = useAtomValue(authInitializedAtom);
   const needsSignIn = useAtomValue(authNeedsSignInAtom);
+  const availableVoucherCount = useAtomValue(availableVoucherCountAtom);
   const logout = useSetAtom(logoutAtom);
 
   const openProtected = (path: string, reason: string) => {
@@ -47,29 +47,6 @@ export default function AccountPage() {
     }
     navigate(path);
   };
-
-  const orderQuickSteps = [
-    {
-      label: "Chờ xác nhận",
-      icon: Receipt2,
-      boxClass: "bg-info-bg text-brand",
-    },
-    {
-      label: "Đang đóng gói",
-      icon: Box1,
-      boxClass: "bg-warning-bg text-accent",
-    },
-    {
-      label: "Đang giao",
-      icon: TruckFast,
-      boxClass: "bg-info-bg text-brand",
-    },
-    {
-      label: "Đã giao",
-      icon: TickCircle,
-      boxClass: "bg-success-bg text-success-text",
-    },
-  ];
 
   return (
     <Page hero={<PageHero title="Tài khoản" variant="brand" />}>
@@ -148,41 +125,44 @@ export default function AccountPage() {
         </section>
         </div>
 
-        {/* Đơn hàng của tôi */}
+        {/* Ví voucher */}
         <section className="bg-surface rounded-[18px] border border-hairline-soft p-4 shadow-card">
-          <div className="flex items-center justify-between mb-3.5">
-            <h2 className="text-[16px] font-bold text-ink">Đơn hàng của tôi</h2>
-            <button
-              type="button"
-              onClick={() => openProtected("/orders", "Đăng nhập để xem lịch sử đơn hàng.")}
-              className="inline-flex items-center gap-0.5 text-[13px] font-semibold text-brand active:opacity-75"
-            >
-              Xem lịch sử
-              <ArrowRight2 size={14} variant="Linear" />
-            </button>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-11 h-11 rounded-[12px] bg-brand-soft text-brand flex items-center justify-center shrink-0">
+                <TicketDiscount size={22} variant="Linear" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-[16px] font-bold text-ink">Ví voucher</h2>
+                  {availableVoucherCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-brand-soft text-brand text-[11px] font-bold tabular-nums">
+                      {availableVoucherCount}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[12px] text-muted mt-0.5 truncate">
+                  {availableVoucherCount > 0
+                    ? `${availableVoucherCount} ưu đãi khả dụng`
+                    : "Lưu & quản lý mã giảm giá"}
+                </p>
+              </div>
+            </div>
           </div>
-          <div className="grid grid-cols-4 gap-2">
-            {orderQuickSteps.map((step) => {
-              const StepIcon = step.icon;
-              return (
-                <button
-                  key={step.label}
-                  type="button"
-                  onClick={() => openProtected("/orders", "Đăng nhập để xem đơn hàng.")}
-                  className="flex flex-col items-center text-center gap-1.5 active:opacity-80"
-                >
-                  <span
-                    className={`w-10 h-10 rounded-[12px] flex items-center justify-center ${step.boxClass}`}
-                  >
-                    <StepIcon size={20} variant="Linear" />
-                  </span>
-                  <span className="text-[11px] leading-[1.25] font-semibold text-ink">
-                    {step.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <Button
+            fullWidth
+            variant="soft"
+            size="sm"
+            className="mt-3"
+            onClick={() =>
+              openProtected(
+                "/vouchers",
+                "Đăng nhập để xem và lưu mã vào ví voucher của bạn.",
+              )
+            }
+          >
+            Mở ví voucher
+          </Button>
         </section>
 
         {/* Banner Chương trình giới thiệu */}
