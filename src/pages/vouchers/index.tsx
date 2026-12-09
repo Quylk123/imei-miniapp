@@ -9,7 +9,9 @@ import Button from "@/components/ui/button";
 import Page from "@/components/ui/page";
 import VoucherCard, { getVoucherDisplayState } from "@/components/vouchers/voucher-card";
 import VoucherClaimedModal from "@/components/vouchers/voucher-claimed-modal";
+import VoucherFollowOAModal from "@/components/vouchers/voucher-follow-oa-modal";
 import { claimVoucherByCode } from "@/data/supabase";
+import { checkFollowedOA } from "@/lib/support";
 import {
   clearPendingVoucherCode,
   extractVoucherCodeFromQR,
@@ -87,6 +89,8 @@ export default function VouchersPage() {
   const [codeInput, setCodeInput] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [checkingFollowOA, setCheckingFollowOA] = useState(false);
+  const [followOACode, setFollowOACode] = useState<string | null>(null);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [claimedModal, setClaimedModal] = useState<{
     voucher: WalletVoucher;
@@ -100,6 +104,15 @@ export default function VouchersPage() {
   const claimedHoldRef = useRef<WalletVoucher | null>(null);
   const loadingRef = useRef(loading);
   loadingRef.current = loading;
+  const unmountedRef = useRef(false);
+  const qrClaimSeqRef = useRef(0);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
 
   const rawClaimParam = searchParams.get("claim");
 
@@ -150,10 +163,62 @@ export default function VouchersPage() {
         }
       } finally {
         setClaiming(false);
+        if (!getPendingVoucherCode()) {
+          autoClaimedRef.current = null;
+        }
       }
     },
     [refresh, setVouchers],
   );
+
+  const startQrClaimWithOAGate = useCallback(
+    async (rawCode: string) => {
+      const code = normalizeVoucherCode(rawCode);
+      if (!code) return;
+
+      const seq = ++qrClaimSeqRef.current;
+      setCheckingFollowOA(true);
+      setClaimError(null);
+      try {
+        const followed = await checkFollowedOA();
+        if (unmountedRef.current || qrClaimSeqRef.current !== seq) return;
+        setCheckingFollowOA(false);
+
+        if (followed) {
+          clearPendingVoucherCode();
+          await claimAndOpenModal(code);
+        } else {
+          setPendingVoucherCode(code);
+          setFollowOACode(code);
+          if (!loadingRef.current) {
+            void refresh();
+          }
+        }
+      } catch {
+        if (!unmountedRef.current && qrClaimSeqRef.current === seq) {
+          setCheckingFollowOA(false);
+          setPendingVoucherCode(code);
+          setFollowOACode(code);
+        }
+      }
+    },
+    [claimAndOpenModal, refresh],
+  );
+
+  const handleFollowOAComplete = useCallback(
+    (code: string) => {
+      setFollowOACode(null);
+      clearPendingVoucherCode();
+      void claimAndOpenModal(code);
+    },
+    [claimAndOpenModal],
+  );
+
+  const handleFollowOADismiss = useCallback(() => {
+    setFollowOACode(null);
+    clearPendingVoucherCode();
+    autoClaimedRef.current = null;
+  }, []);
 
   // Nếu có refresh trước claim vừa hoàn tất, giữ voucher vừa nhận và đồng bộ lại sau khi hết loading
   useEffect(() => {
@@ -182,7 +247,8 @@ export default function VouchersPage() {
           replace: true,
           state: {
             redirectTo: `/vouchers?claim=${encodeURIComponent(pendingCode)}`,
-            reason: "Liên kết thành viên để nhận voucher vào ví của bạn.",
+            reason:
+              "Liên kết thành viên và quan tâm Zalo OA để nhận voucher vào ví của bạn.",
           },
         });
       } else {
@@ -201,7 +267,7 @@ export default function VouchersPage() {
       if (autoClaimedRef.current === pendingCode) return;
       autoClaimedRef.current = pendingCode;
       didInitialRefreshRef.current = true;
-      clearPendingVoucherCode();
+      setPendingVoucherCode(pendingCode);
       if (rawClaimParam !== null) {
         setSearchParams(
           (prev) => {
@@ -212,32 +278,33 @@ export default function VouchersPage() {
           { replace: true },
         );
       }
-      void claimAndOpenModal(pendingCode);
+      void startQrClaimWithOAGate(pendingCode);
       return;
     }
 
+    autoClaimedRef.current = null;
     if (!didInitialRefreshRef.current) {
       didInitialRefreshRef.current = true;
       void refresh();
     }
   }, [
     authPending,
-    claimAndOpenModal,
     customer,
     navigate,
     rawClaimParam,
     refresh,
     setSearchParams,
+    startQrClaimWithOAGate,
   ]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (claiming || !codeInput.trim()) return;
+    if (claiming || checkingFollowOA || !codeInput.trim()) return;
     void claimAndOpenModal(codeInput, true);
   };
 
   const handleScanQR = async () => {
-    if (claiming || scanning) return;
+    if (claiming || scanning || checkingFollowOA) return;
     setScanning(true);
     setClaimError(null);
     try {
@@ -251,7 +318,8 @@ export default function VouchersPage() {
         setClaimError("Mã QR không chứa mã voucher hợp lệ.");
         return;
       }
-      await claimAndOpenModal(parsed);
+      setScanning(false);
+      await startQrClaimWithOAGate(parsed);
     } catch (err: any) {
       if (err?.code === -201 || err?.message?.includes("user cancel")) {
         return;
@@ -306,11 +374,17 @@ export default function VouchersPage() {
             <button
               type="button"
               onClick={() => void handleScanQR()}
-              disabled={claiming || scanning}
+              disabled={claiming || scanning || checkingFollowOA}
               className="inline-flex items-center gap-1 text-[13px] font-semibold text-brand active:opacity-75 disabled:opacity-50"
             >
               <ScanBarcode size={16} variant="Linear" />
-              <span>{scanning ? "Đang mở..." : "Quét QR"}</span>
+              <span>
+                {scanning
+                  ? "Đang mở..."
+                  : checkingFollowOA
+                    ? "Đang kiểm tra..."
+                    : "Quét QR"}
+              </span>
             </button>
           </div>
 
@@ -333,16 +407,16 @@ export default function VouchersPage() {
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
-                disabled={claiming}
+                disabled={claiming || checkingFollowOA}
                 className="w-full h-11 pl-10 pr-3.5 rounded-[14px] bg-surface-soft border border-hairline-soft text-[14px] font-semibold text-ink placeholder:font-normal placeholder:text-muted-soft focus:outline-none focus:border-brand transition-colors"
               />
             </div>
 
             <button
               type="submit"
-              disabled={claiming || !codeInput.trim()}
+              disabled={claiming || checkingFollowOA || !codeInput.trim()}
               className={`h-11 px-5 rounded-[14px] text-[14px] font-bold text-white transition-colors shrink-0 ${
-                claiming || !codeInput.trim()
+                claiming || checkingFollowOA || !codeInput.trim()
                   ? "bg-[#8BB8FA]"
                   : "bg-brand active:opacity-85"
               }`}
@@ -465,6 +539,13 @@ export default function VouchersPage() {
           </div>
         )}
       </div>
+
+      <VoucherFollowOAModal
+        open={Boolean(followOACode)}
+        code={followOACode}
+        onFollowed={handleFollowOAComplete}
+        onDismiss={handleFollowOADismiss}
+      />
 
       <VoucherClaimedModal
         open={Boolean(claimedModal)}

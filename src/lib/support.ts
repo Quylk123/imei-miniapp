@@ -19,6 +19,13 @@ export interface FollowOAResult {
   message?: string;
 }
 
+export interface RequestFollowOAOptions {
+  declinedMessage?: string;
+}
+
+const DEFAULT_FOLLOW_OA_DECLINED_MESSAGE =
+  "Bạn cần quan tâm Zalo OA Viễn Thông 88 để mở khóa video hướng dẫn.";
+
 export async function checkFollowedOA(): Promise<boolean> {
   if (oaFollowedInSession) return true;
   try {
@@ -35,7 +42,9 @@ export async function checkFollowedOA(): Promise<boolean> {
   }
 }
 
-export async function requestFollowOA(): Promise<FollowOAResult> {
+export async function requestFollowOA(
+  options?: RequestFollowOAOptions,
+): Promise<FollowOAResult> {
   if (import.meta.env.DEV && isDevPreviewEnabled()) {
     oaFollowedInSession = true;
     return { followed: true };
@@ -50,7 +59,8 @@ export async function requestFollowOA(): Promise<FollowOAResult> {
       return {
         followed: false,
         declined: true,
-        message: "Bạn cần quan tâm Zalo OA Viễn Thông 88 để mở khóa video hướng dẫn.",
+        message:
+          options?.declinedMessage ?? DEFAULT_FOLLOW_OA_DECLINED_MESSAGE,
       };
     }
     console.warn("[support] followOA failed:", err);
