@@ -58,7 +58,10 @@ export default function ImeiCard({ imei }: Props) {
   const visibleImei = displayImei(imei.imei_number);
   const statusMeta = getStatusMeta(imei);
   const showExpiry =
-    Boolean(imei.expiry_date) && (imei.status === "activated" || imei.status === "locked");
+    Boolean(imei.expiry_date) &&
+    (imei.status === "activated" ||
+      imei.status === "locked" ||
+      imei.status === "pending_activation");
 
   const remaining = daysUntil(imei.expiry_date);
   const targetPackage = resolveTargetPackage(imei, allPackages, { isProxy: false });

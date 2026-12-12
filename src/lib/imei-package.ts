@@ -65,7 +65,10 @@ export function resolveTargetPackage(
   const paidPkg = eligible.find((p) => !isFreePackage(p));
   const usedFree = hasUsedFreePackage(imeiLike.package_history, allPackages);
 
-  if (imeiLike.status === "pending_activation" && !usedFree && freePkg) {
+  const pendingExpired = Boolean(
+    imeiLike.expiry_date && new Date(imeiLike.expiry_date).getTime() <= now,
+  );
+  if (imeiLike.status === "pending_activation" && !usedFree && !pendingExpired && freePkg) {
     return { pkg: freePkg, mode: "free" };
   }
 
@@ -77,6 +80,7 @@ export function previewExpiry(
   currentExpiry: string | null | undefined,
   pkg: Pick<Package, "type" | "duration_days" | "fixed_expiry_date">,
   now = Date.now(),
+  opts?: { activationDate?: string | null; isFree?: boolean },
 ): ExpiryPreview {
   const formatDate = (d: Date) =>
     d.toLocaleDateString("vi-VN", {
@@ -88,10 +92,10 @@ export function previewExpiry(
   if (pkg.type === "fixed_expiry" && pkg.fixed_expiry_date) {
     const fixedTs = new Date(pkg.fixed_expiry_date).getTime();
     const currentTs =
-      imeiStatus === "activated" && currentExpiry
+      (imeiStatus === "activated" || (imeiStatus === "pending_activation" && !opts?.isFree)) && currentExpiry
         ? new Date(currentExpiry).getTime()
         : 0;
-    const finalTs = Math.max(fixedTs, currentTs);
+    const finalTs = Math.max(fixedTs, Number.isFinite(currentTs) ? currentTs : 0);
     const days = Math.max(0, Math.ceil((finalTs - now) / 86400000));
     const label = formatDate(new Date(finalTs));
     const usedFixed = finalTs === fixedTs;
@@ -112,9 +116,25 @@ export function previewExpiry(
     };
   }
 
+  if (imeiStatus === "pending_activation" && opts?.isFree && opts?.activationDate) {
+    const actTs = new Date(opts.activationDate).getTime();
+    const startTs = Number.isFinite(actTs) ? actTs : now;
+    const newExpiry = new Date(startTs + pkg.duration_days * 86400000);
+    const days = Math.max(0, Math.ceil((newExpiry.getTime() - now) / 86400000));
+    const label = formatDate(newExpiry);
+    return {
+      label,
+      sub: `Còn ${days} ngày`,
+      inlineText: `${label} (còn ${days} ngày)`,
+    };
+  }
+
+  const curTs = currentExpiry ? new Date(currentExpiry).getTime() : Number.NaN;
   const baseTs =
-    imeiStatus === "activated" && currentExpiry
-      ? new Date(currentExpiry).getTime()
+    (imeiStatus === "activated" || imeiStatus === "pending_activation") &&
+    Number.isFinite(curTs) &&
+    curTs > now
+      ? curTs
       : now;
   const newExpiry = new Date(baseTs + pkg.duration_days * 86400000);
   const days = Math.max(0, Math.ceil((newExpiry.getTime() - now) / 86400000));

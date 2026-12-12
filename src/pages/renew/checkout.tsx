@@ -181,7 +181,9 @@ export default function RenewCheckoutPage() {
     );
   }
 
-  const expiryPreview = previewExpiry(imei.status, imei.expiry_date, pkg);
+  const expiryPreview = previewExpiry(imei.status, imei.expiry_date, pkg, Date.now(), {
+    isFree: false,
+  });
 
   const onPay = async () => {
     setSubmitting(true);

@@ -160,3 +160,41 @@ test("previewExpiry calculates activated stack, locked reset, fixed_expiry, and 
   const life = previewExpiry("pending_activation", null, LIFETIME, NOW);
   assert.equal(life.inlineText, "Vĩnh viễn");
 });
+
+test("resolveTargetPackage & previewExpiry handle pre-started pending_activation deduction and stacking", () => {
+  // Expired pending_activation falls back to paid package instead of free
+  const expiredPending = resolveTargetPackage(
+    {
+      status: "pending_activation",
+      expiry_date: "2026-12-01T00:00:00.000Z",
+      package_ids: [FREE_TRIAL.id, PAID_12M.id],
+      package_history: [],
+    },
+    ALL,
+    { isProxy: false, now: NOW },
+  );
+  assert.equal(expiredPending?.mode, "paid");
+  assert.equal(expiredPending?.pkg.id, PAID_12M.id);
+
+  // Free activation on pre-dated pending_activation deducts elapsed days from activationDate
+  const free12m = { ...PAID_12M, id: "free-12m", type: "trial", price: 0 };
+  const deducted = previewExpiry(
+    "pending_activation",
+    "2027-11-19T00:00:00.000Z",
+    free12m,
+    NOW,
+    { activationDate: "2026-11-19T00:00:00.000Z", isFree: true },
+  );
+  assert.equal(deducted.label, "19/11/2027");
+  assert.equal(deducted.inlineText, "19/11/2027 (còn 347 ngày)");
+
+  // Paid package on non-expired pending_activation stacks onto currentExpiry
+  const stackedPending = previewExpiry(
+    "pending_activation",
+    "2027-01-07T00:00:00.000Z",
+    PAID_12M,
+    NOW,
+    { isFree: false },
+  );
+  assert.equal(stackedPending.inlineText, "07/01/2028 (+365 ngày)");
+});

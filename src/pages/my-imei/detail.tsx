@@ -67,6 +67,24 @@ function getTimeline(imei: IMEI): TimelineMessage | null {
   }
 
   if (imei.status === "pending_activation") {
+    if (imei.expiry_date) {
+      const days = daysUntil(imei.expiry_date);
+      const startInfo = imei.activation_date
+        ? ` (tính từ ${formatExpiry(imei.activation_date)})`
+        : "";
+      if (days <= 0) {
+        return {
+          tone: "danger",
+          primary: "Hạn sử dụng đã kết thúc",
+          secondary: "SIM đã hết thời hạn ban đầu. Vui lòng gia hạn gói cước để tiếp tục sử dụng.",
+        };
+      }
+      return {
+        tone: days <= DANGER_DAYS ? "danger" : days <= WARN_DAYS ? "warning" : "info",
+        primary: `SIM đang tính hạn · còn ${days} ngày`,
+        secondary: `Hạn đến ${formatExpiry(imei.expiry_date)}${startInfo}. Kích hoạt để hoàn tất liên kết gói cước.`,
+      };
+    }
     if (!imei.linked_at) {
       return {
         tone: "info",

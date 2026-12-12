@@ -153,7 +153,10 @@ export default function ImeiCheckoutPage() {
     );
   }
 
-  const expiryPreview = previewExpiry(imei.status, imei.expiry_date, pkg);
+  const expiryPreview = previewExpiry(imei.status, imei.expiry_date, pkg, Date.now(), {
+    activationDate: imei.activation_date,
+    isFree,
+  });
 
   const onPay = async () => {
     setSubmitting(true);
