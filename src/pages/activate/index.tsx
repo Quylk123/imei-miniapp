@@ -62,8 +62,8 @@ function statusLabel(status?: string): { label: string; tone: "ok" | "warn" | "m
   switch (status) {
     case "activated":
       return { label: "Đang hoạt động", tone: "ok" };
-    case "pending_activation":
-      return { label: "Chờ kích hoạt", tone: "muted" };
+    case "pending_link":
+      return { label: "Chờ liên kết", tone: "muted" };
     case "locked":
       return { label: "Đã khóa — hết hạn", tone: "warn" };
     default:

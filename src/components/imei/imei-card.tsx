@@ -16,8 +16,8 @@ interface Props {
 }
 
 function getStatusMeta(imei: IMEI): { label?: string; tone?: BadgeTone; isUrgent: boolean } {
-  if (imei.status === "pending_activation") {
-    return { label: "Chờ kích hoạt", tone: "info", isUrgent: true };
+  if (imei.status === "pending_link") {
+    return { label: "Chờ liên kết", tone: "info", isUrgent: true };
   }
   if (imei.status === "activated") {
     const d = daysUntil(imei.expiry_date);
@@ -61,13 +61,13 @@ export default function ImeiCard({ imei }: Props) {
     Boolean(imei.expiry_date) &&
     (imei.status === "activated" ||
       imei.status === "locked" ||
-      imei.status === "pending_activation");
+      imei.status === "pending_link");
 
   const remaining = daysUntil(imei.expiry_date);
   const targetPackage = resolveTargetPackage(imei, allPackages, { isProxy: false });
   const showQuickCheckout =
     Boolean(targetPackage) &&
-    (imei.status === "pending_activation" ||
+    (imei.status === "pending_link" ||
       imei.status === "locked" ||
       (imei.status === "activated" && remaining <= 30));
 
@@ -142,7 +142,7 @@ export default function ImeiCard({ imei }: Props) {
             onClick={() => navigate(`/my-imei/${imei.id}/checkout`)}
             className="shrink-0"
           >
-            {imei.status === "pending_activation"
+            {imei.status === "pending_link"
               ? targetPackage?.mode === "free"
                 ? "Kích hoạt"
                 : "Kích hoạt ngay"

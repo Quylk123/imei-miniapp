@@ -135,7 +135,7 @@ export function getDevPreviewImeis(
       id: "dev-imei-4",
       imei_number: "89840200011822435505",
       customer_id: "dev-preview-customer",
-      status: "pending_activation",
+      status: "pending_link",
       package_ids: eligibleIds.length > 0 ? eligibleIds : primaryPkg ? [primaryPkg.id] : [],
       linked_at: daysFromNowIso(-3),
       created_at: daysFromNowIso(-3),

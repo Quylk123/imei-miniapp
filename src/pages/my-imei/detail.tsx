@@ -66,7 +66,7 @@ function getTimeline(imei: IMEI): TimelineMessage | null {
     return null;
   }
 
-  if (imei.status === "pending_activation") {
+  if (imei.status === "pending_link") {
     if (imei.expiry_date) {
       const days = daysUntil(imei.expiry_date);
       const startInfo = imei.activation_date
@@ -282,10 +282,10 @@ export default function ImeiDetailPage() {
   const timeline = getTimeline(imei);
   const targetPackage = resolveTargetPackage(imei, allPackages, { isProxy: false });
 
-  const needsAction = imei.status === "pending_activation" || imei.status === "locked";
+  const needsAction = imei.status === "pending_link" || imei.status === "locked";
   const canCheckout = needsAction && Boolean(targetPackage);
   const ctaLabel =
-    imei.status === "pending_activation"
+    imei.status === "pending_link"
       ? targetPackage?.mode === "free"
         ? "Kích hoạt gói miễn phí"
         : "Thanh toán kích hoạt"
@@ -517,7 +517,7 @@ export default function ImeiDetailPage() {
         </section>
 
         {/* Mã QR của SIM */}
-        {imei.linked_at && ["pending_activation", "activated", "locked"].includes(imei.status) && (
+        {imei.linked_at && ["pending_link", "activated", "locked"].includes(imei.status) && (
           <SimQrCard key={imei.id} imeiNumber={imei.imei_number} />
         )}
 

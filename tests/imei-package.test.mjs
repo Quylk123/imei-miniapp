@@ -74,9 +74,9 @@ const LIFETIME = {
 
 const ALL = [FREE_TRIAL, FREE_FIXED_VALID, FREE_FIXED_EXPIRED, PAID_12M, RETIRED_24M, LIFETIME];
 
-test("resolveTargetPackage picks free on pending_activation when unused, and falls back to paid after use", () => {
+test("resolveTargetPackage picks free on pending_link when unused, and falls back to paid after use", () => {
   const unused = resolveTargetPackage(
-    { status: "pending_activation", package_ids: [PAID_12M.id, FREE_TRIAL.id], package_history: [] },
+    { status: "pending_link", package_ids: [PAID_12M.id, FREE_TRIAL.id], package_history: [] },
     ALL,
     { isProxy: false, now: NOW },
   );
@@ -85,7 +85,7 @@ test("resolveTargetPackage picks free on pending_activation when unused, and fal
 
   const used = resolveTargetPackage(
     {
-      status: "pending_activation",
+      status: "pending_link",
       package_ids: [PAID_12M.id, FREE_TRIAL.id],
       package_history: [{ package_id: FREE_TRIAL.id, started_at: "2026-12-01T00:00:00Z" }],
     },
@@ -98,7 +98,7 @@ test("resolveTargetPackage picks free on pending_activation when unused, and fal
 
 test("resolveTargetPackage handles paid-only, free-only, retired packages, and proxy payments", () => {
   const paidOnly = resolveTargetPackage(
-    { status: "pending_activation", package_ids: [RETIRED_24M.id, PAID_12M.id] },
+    { status: "pending_link", package_ids: [RETIRED_24M.id, PAID_12M.id] },
     ALL,
     { isProxy: false, now: NOW },
   );
@@ -106,7 +106,7 @@ test("resolveTargetPackage handles paid-only, free-only, retired packages, and p
   assert.equal(paidOnly?.pkg.id, PAID_12M.id);
 
   const freeOnlyUnused = resolveTargetPackage(
-    { status: "pending_activation", package_ids: [FREE_FIXED_VALID.id] },
+    { status: "pending_link", package_ids: [FREE_FIXED_VALID.id] },
     ALL,
     { isProxy: false, now: NOW },
   );
@@ -125,7 +125,7 @@ test("resolveTargetPackage handles paid-only, free-only, retired packages, and p
 
   // Proxy cannot use trial OR 0đ fixed_expiry
   const proxyFreeOnly = resolveTargetPackage(
-    { status: "pending_activation", package_ids: [FREE_FIXED_VALID.id, FREE_TRIAL.id] },
+    { status: "pending_link", package_ids: [FREE_FIXED_VALID.id, FREE_TRIAL.id] },
     ALL,
     { isProxy: true, now: NOW },
   );
@@ -154,18 +154,18 @@ test("previewExpiry calculates activated stack, locked reset, fixed_expiry, and 
   const activated = previewExpiry("activated", "2027-01-07T00:00:00Z", PAID_12M, NOW);
   assert.equal(activated.inlineText, "07/01/2028 (+365 ngày)");
 
-  const fixed = previewExpiry("pending_activation", null, FREE_FIXED_VALID, NOW);
+  const fixed = previewExpiry("pending_link", null, FREE_FIXED_VALID, NOW);
   assert.equal(fixed.label, "31/01/2027");
 
-  const life = previewExpiry("pending_activation", null, LIFETIME, NOW);
+  const life = previewExpiry("pending_link", null, LIFETIME, NOW);
   assert.equal(life.inlineText, "Vĩnh viễn");
 });
 
-test("resolveTargetPackage & previewExpiry handle pre-started pending_activation deduction and stacking", () => {
-  // Expired pending_activation falls back to paid package instead of free
+test("resolveTargetPackage & previewExpiry handle pre-started pending_link deduction and stacking", () => {
+  // Expired pending_link falls back to paid package instead of free
   const expiredPending = resolveTargetPackage(
     {
-      status: "pending_activation",
+      status: "pending_link",
       expiry_date: "2026-12-01T00:00:00.000Z",
       package_ids: [FREE_TRIAL.id, PAID_12M.id],
       package_history: [],
@@ -176,10 +176,10 @@ test("resolveTargetPackage & previewExpiry handle pre-started pending_activation
   assert.equal(expiredPending?.mode, "paid");
   assert.equal(expiredPending?.pkg.id, PAID_12M.id);
 
-  // Free activation on pre-dated pending_activation deducts elapsed days from activationDate
+  // Free activation on pre-dated pending_link deducts elapsed days from activationDate
   const free12m = { ...PAID_12M, id: "free-12m", type: "trial", price: 0 };
   const deducted = previewExpiry(
-    "pending_activation",
+    "pending_link",
     "2027-11-19T00:00:00.000Z",
     free12m,
     NOW,
@@ -188,9 +188,9 @@ test("resolveTargetPackage & previewExpiry handle pre-started pending_activation
   assert.equal(deducted.label, "19/11/2027");
   assert.equal(deducted.inlineText, "19/11/2027 (còn 347 ngày)");
 
-  // Paid package on non-expired pending_activation stacks onto currentExpiry
+  // Paid package on non-expired pending_link stacks onto currentExpiry
   const stackedPending = previewExpiry(
-    "pending_activation",
+    "pending_link",
     "2027-01-07T00:00:00.000Z",
     PAID_12M,
     NOW,

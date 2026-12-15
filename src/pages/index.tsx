@@ -55,7 +55,7 @@ export default function HomePage() {
 
   const simAttentionCount = useMemo(() => {
     return myImeis.filter((im) => {
-      if (im.status === "pending_activation" || im.status === "locked") return true;
+      if (im.status === "pending_link" || im.status === "locked") return true;
       if (im.status === "activated" && im.expiry_date) return daysUntil(im.expiry_date) <= 30;
       return false;
     }).length;

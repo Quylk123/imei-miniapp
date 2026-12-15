@@ -6,7 +6,7 @@ export type IMEIStatus =
   | "new"
   | "sold"
   | "activated"
-  | "pending_activation"
+  | "pending_link"
   | "locked"
   | "recalled";
 
@@ -246,7 +246,7 @@ export const IMEI_BADGE: Record<IMEIStatus, StatusBadgeMeta> = {
   new: { label: "Mới", textColor: "#073775", bgColor: "#E7F2FF" },
   sold: { label: "Đã bán", textColor: "#8C3707", bgColor: "#FFF1E4" },
   activated: { label: "Đang dùng", textColor: "#15613C", bgColor: "#E4F5EB" },
-  pending_activation: { label: "Chờ kích hoạt", textColor: "#073775", bgColor: "#E7F2FF" },
+  pending_link: { label: "Chờ liên kết", textColor: "#073775", bgColor: "#E7F2FF" },
   locked: { label: "Hết hạn", textColor: "#A6262F", bgColor: "#FDEBEA" },
   recalled: { label: "Đã huỷ", textColor: "#53647C", bgColor: "#E9EFF6" },
 };

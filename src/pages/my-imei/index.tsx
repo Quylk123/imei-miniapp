@@ -28,7 +28,7 @@ import type { IMEI, IMEIStatus } from "@/types";
 const STATUS_RANK: Record<IMEIStatus, number> = {
   new: 0,
   sold: 0,
-  pending_activation: 0,
+  pending_link: 0,
   locked: 1,
   activated: 2,
   recalled: 3,
@@ -49,7 +49,7 @@ const compareImeis = (a: IMEI, b: IMEI) => {
 };
 
 const needsRenewal = (imei: IMEI) => {
-  if (imei.status === "pending_activation" || imei.status === "locked") return true;
+  if (imei.status === "pending_link" || imei.status === "locked") return true;
   if (imei.status === "activated" && imei.expiry_date) {
     return daysUntil(imei.expiry_date) <= 30;
   }

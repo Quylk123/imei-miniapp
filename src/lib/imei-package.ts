@@ -68,7 +68,7 @@ export function resolveTargetPackage(
   const pendingExpired = Boolean(
     imeiLike.expiry_date && new Date(imeiLike.expiry_date).getTime() <= now,
   );
-  if (imeiLike.status === "pending_activation" && !usedFree && !pendingExpired && freePkg) {
+  if (imeiLike.status === "pending_link" && !usedFree && !pendingExpired && freePkg) {
     return { pkg: freePkg, mode: "free" };
   }
 
@@ -92,7 +92,7 @@ export function previewExpiry(
   if (pkg.type === "fixed_expiry" && pkg.fixed_expiry_date) {
     const fixedTs = new Date(pkg.fixed_expiry_date).getTime();
     const currentTs =
-      (imeiStatus === "activated" || (imeiStatus === "pending_activation" && !opts?.isFree)) && currentExpiry
+      (imeiStatus === "activated" || (imeiStatus === "pending_link" && !opts?.isFree)) && currentExpiry
         ? new Date(currentExpiry).getTime()
         : 0;
     const finalTs = Math.max(fixedTs, Number.isFinite(currentTs) ? currentTs : 0);
@@ -116,7 +116,7 @@ export function previewExpiry(
     };
   }
 
-  if (imeiStatus === "pending_activation" && opts?.isFree && opts?.activationDate) {
+  if (imeiStatus === "pending_link" && opts?.isFree && opts?.activationDate) {
     const actTs = new Date(opts.activationDate).getTime();
     const startTs = Number.isFinite(actTs) ? actTs : now;
     const newExpiry = new Date(startTs + pkg.duration_days * 86400000);
@@ -131,7 +131,7 @@ export function previewExpiry(
 
   const curTs = currentExpiry ? new Date(currentExpiry).getTime() : Number.NaN;
   const baseTs =
-    (imeiStatus === "activated" || imeiStatus === "pending_activation") &&
+    (imeiStatus === "activated" || imeiStatus === "pending_link") &&
     Number.isFinite(curTs) &&
     curTs > now
       ? curTs

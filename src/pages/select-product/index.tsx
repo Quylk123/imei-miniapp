@@ -93,7 +93,7 @@ export default function SelectProductPage() {
       const imeiId: string = result.imei.id;
 
       const canAutoActivateFree =
-        result.imei.status === "pending_activation" &&
+        result.imei.status === "pending_link" &&
         (!result.imei.expiry_date || new Date(result.imei.expiry_date).getTime() > Date.now());
       const freePkg = canAutoActivateFree
         ? (result.eligible_packages ?? []).find(
