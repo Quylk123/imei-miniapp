@@ -231,6 +231,7 @@ export async function callZaloAuthEndpoint(payload: {
   /** Referrer's phone number captured from `?ref=` deep link.
    *  Wire field name kept as `referrer_id` for edge-function compatibility. */
   referrer_id?: string | null;
+  note?: string | null;
 }): Promise<AuthResponse> {
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
@@ -295,7 +296,9 @@ async function installCustomerSession(
 }
 
 // ── Full Registration Flow ──────────────────────────────────────────────────
-export async function fullRegistrationFlow(): Promise<AuthResponse> {
+export async function fullRegistrationFlow(options?: {
+  note?: string | null;
+}): Promise<AuthResponse> {
   // 1. Request permissions
   await requestZaloPermissions();
 
@@ -315,7 +318,7 @@ export async function fullRegistrationFlow(): Promise<AuthResponse> {
   // 4. Get referrer phone from storage (set by deep link ?ref= param)
   const referrerPhone = getStoredReferrerPhone();
 
-  // 5. Preserve the deployed v13 Edge Function contract.
+  // 5. Preserve the deployed v13+ Edge Function contract.
   const result = await callZaloAuthEndpoint({
     zalo_id: profile.id,
     name: profile.name,
@@ -323,6 +326,7 @@ export async function fullRegistrationFlow(): Promise<AuthResponse> {
     phone,
     access_token: accessToken,
     referrer_id: referrerPhone,
+    ...(options?.note ? { note: options.note } : {}),
   });
 
   const installed = await installCustomerSession(profile.id, result, referrerPhone);

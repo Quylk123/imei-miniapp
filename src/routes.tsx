@@ -26,6 +26,7 @@ import AboutPage from "@/pages/about";
 import PrivacyPage from "@/pages/privacy";
 import TermsPage from "@/pages/terms";
 import VouchersPage from "@/pages/vouchers";
+import BioPage from "@/pages/bio";
 
 export type HeaderVariant = "none" | "default" | "transparent" | "brand";
 
@@ -94,4 +95,7 @@ export const routes: RouteDef[] = [
   { path: "/about", element: <AboutPage />, header: { variant: "default", title: "Về chúng tôi", back: true } },
   { path: "/privacy", element: <PrivacyPage />, header: { variant: "default", title: "Chính sách bảo mật", back: true } },
   { path: "/terms", element: <TermsPage />, header: { variant: "default", title: "Điều khoản sử dụng", back: true } },
+
+  // Hidden profile bio route (link-only access)
+  { path: "/bio", element: <BioPage />, header: { variant: "none" } },
 ];

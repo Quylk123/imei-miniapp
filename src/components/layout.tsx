@@ -100,6 +100,9 @@ function DeepLinkHandler() {
           : null;
       captureRefFrom(path);
       captureVoucherFrom(path, query);
+      if (path && /^\/?bio(?:\/|\?|$)/i.test(path)) {
+        navigate("/bio", { replace: true });
+      }
     };
     events.on(EventName.OpenApp, onOpenApp);
     return () => {

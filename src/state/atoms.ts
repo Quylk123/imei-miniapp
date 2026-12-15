@@ -227,14 +227,16 @@ const acceptCustomerAtom = atom(null, (get, set, customer: Customer) => {
   set(customerAtom, customer);
 });
 
-export const registerMemberAtom = atom(null, async (get, set) => {
-  if (get(authLoadingAtom)) throw new Error("Authentication already running");
-  set(authAttemptAtom, get(authAttemptAtom) + 1);
-  set(authLoadingAtom, true);
-  set(authErrorAtom, null);
-  try {
-    // Resolves only after a valid Supabase session has been installed.
-    const result = await fullRegistrationFlow();
+export const registerMemberAtom = atom(
+  null,
+  async (get, set, options?: { note?: string | null }) => {
+    if (get(authLoadingAtom)) throw new Error("Authentication already running");
+    set(authAttemptAtom, get(authAttemptAtom) + 1);
+    set(authLoadingAtom, true);
+    set(authErrorAtom, null);
+    try {
+      // Resolves only after a valid Supabase session has been installed.
+      const result = await fullRegistrationFlow(options);
     await clearLoggedOut();
     await rememberMember();
     set(returningMemberAtom, true);
